@@ -1,6 +1,7 @@
 requests
 numpy
 pandas
+scikit-learn
 lightgbm
 scipy
 matplotlib
