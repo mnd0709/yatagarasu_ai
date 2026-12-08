@@ -1,0 +1,7 @@
+requests
+numpy
+pandas
+lightgbm
+scipy
+matplotlib
+tweepy
