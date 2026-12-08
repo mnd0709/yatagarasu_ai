@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v2.0 Full-Auto (Engine v1.5.1 + Simulator v1.0.4)
+# Version: v2.0.1 Full-Auto (Engine v1.5.1 + Simulator v1.0.4)
 # =========================================================
 import os
 import re
@@ -70,7 +70,7 @@ def clean_and_unify_teams(df, cols):
         return df
     for col in cols:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.replace(r'^[\s ]+|[\s ]+$', '', regex=True)
+            df[col] = df[col].astype(str).str.replace(r'^[\s　]+|[\s　]+$', '', regex=True)
             df[col] = df[col].replace(team_alias_map)
     return df
 
@@ -184,12 +184,11 @@ agg_a = recent_a4.groupby('Away').agg(cnt=('AG', 'count'), sum_gf=('AG', 'sum'),
 away_gf_dict = ((agg_a['sum_gf'] + np.maximum(0, 4 - agg_a['cnt']) * league_avg_ag) / np.maximum(4, agg_a['cnt'])).to_dict()
 away_ga_dict = ((agg_a['sum_ga'] + np.maximum(0, 4 - agg_a['cnt']) * league_avg_hg) / np.maximum(4, agg_a['cnt'])).to_dict()
 
-# --- ★ ローカルCSV不要！JPN.csvから調子スコアとxG差分を自動計算 ---
+# --- JPN.csvから調子スコアとxG差分を自動計算 ---
 form_data = {}
 if not df_form.empty and 'Score' in df_form.columns:
     form_data = dict(zip(df_form['Team'], df_form['Score'].fillna(0)))
 else:
-    # 直近5試合の勝ち点と得失点から調子スコア(-1.0〜+1.0)を自動算出
     for team, grp in recent_5.groupby('Team'):
         pts = np.where(grp['GF'] > grp['GA'], 3, np.where(grp['GF'] == grp['GA'], 1, 0)).mean()
         gd = (grp['GF'] - grp['GA']).mean()
@@ -199,7 +198,6 @@ xg_diff_data = {}
 if not df_xg.empty and 'Diff' in df_xg.columns:
     xg_diff_data = dict(zip(df_xg['Team'], df_xg['Diff'].fillna(0)))
 else:
-    # 直近5試合の得失点とシュート実績（あれば）からxG乖離を自動推定
     for team, grp in recent_5.groupby('Team'):
         hist_exp = hist_xg_dict.get(team, league_avg_goals)
         actual_gf = grp['GF'].mean()
@@ -327,7 +325,7 @@ for r_str, preds_list in list(state.get('saved_predictions', {}).items()):
     hits, completed = 0, 0
     for p in preds_list:
         p_date = pd.to_datetime(p['date'])
-        cand = df_train[(df_train['Home'] == p['home_en']) & (df_train['Away'] == p['away_en'])].copy()
+        cand = df_train[(df_train['Home'].astype(str) == p['home_en']) & (df_train['Away'].astype(str) == p['away_en'])].copy()
         if not cand.empty:
             cand['diff'] = (cand['Date_parsed'] - p_date).abs().dt.days
             matched = cand[cand['diff'] <= 3]
@@ -338,7 +336,6 @@ for r_str, preds_list in list(state.get('saved_predictions', {}).items()):
                     hits += 1
                 completed += 1
 
-    # その節の8割以上の試合結果がJPN.csvに反映されたら正答率を確定記録
     if completed >= max(1, int(len(preds_list) * 0.8)):
         rate = round((hits / completed) * 100, 1)
         r_label = f"第{r_num}節"
@@ -353,7 +350,6 @@ for r_str, preds_list in list(state.get('saved_predictions', {}).items()):
         print(f"🎯 結果更新を自動検知！{r_label}の勝敗正答率（{rate}%）を記録しました。")
 
 # --- 7. 次節の抽出 ＆ 赤白の表画像（PNG）自動生成 ---
-# 本日以降の未消化試合を含む最も近い節を取得
 upcoming_sched = df_sched_valid[df_sched_valid['Date_parsed'] >= today_jst].copy()
 if upcoming_sched.empty:
     upcoming_sched = df_sched_valid.tail(10).copy()
@@ -373,19 +369,16 @@ for _, row in round_matches.iterrows():
     res['pred_res'] = max(probs_map, key=probs_map.get)
     round_predictions.append(res)
 
-# 赤白表画像の自動生成関数
 def generate_prediction_images(round_num, preds):
     # 1) 勝率予想画像 (win_prob.png)
     fig, ax = plt.subplots(figsize=(12, 6.75), dpi=160)
     ax.axis('off')
     fig.patch.set_facecolor('white')
 
-    # 赤いタイトルバー
     ax.add_patch(plt.Rectangle((0, 0.86), 1, 0.14, transform=ax.transAxes, color='#B80000', clip_on=False))
     ax.text(0.5, 0.93, f"【J1 第{round_num}節 勝率予想】", transform=ax.transAxes,
             color='white', fontsize=24, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
 
-    # テーブルデータ作成
     col_labels = ["試合", "H (ホーム)", "D (引き分け)", "A (アウェイ)"]
     cell_text = []
     for p in preds:
@@ -515,11 +508,10 @@ if is_delivery_window and not already_notified:
     else:
         print("ℹ️ LINE_CHANNEL_ACCESS_TOKEN 未設定のためLINE送信はスキップしました。")
 
-    # B. X（Twitter）自動ポスト（勝率予想画像1枚 ＋ LINE誘導）
+    # B. X（Twitter）自動ポスト（キー設定時のみ動作）
     if X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_SECRET:
         try:
             import tweepy
-            # ハイライト抽出（一番勝率が高いチーム）
             best_p = max(round_predictions, key=lambda x: max(x['win'], x['lose']))
             top_team = best_p['match'].split(' vs ')[0] if best_p['win'] >= best_p['lose'] else best_p['match'].split(' vs ')[1]
             top_val = max(best_p['win'], best_p['lose'])
@@ -548,7 +540,6 @@ if is_delivery_window and not already_notified:
     else:
         print("ℹ️ X APIキー未設定のためX投稿はスキップしました。")
 
-    # 配信済みとして記録し、結果答え合わせ用に予測を保存
     state['notified_rounds'].append(target_round_num)
     state['saved_predictions'][str(target_round_num)] = [
         {
@@ -567,8 +558,15 @@ else:
 sched_min_date = df_sched_valid['Date_parsed'].min()
 season_start = pd.Timestamp('2026-08-01') if (pd.notna(sched_min_date) and sched_min_date >= pd.Timestamp('2026-08-01')) else sched_min_date
 df_season_played = df_train[df_train['Date_parsed'] >= season_start].copy()
+df_season_played['Home'] = df_season_played['Home'].astype(str)
+df_season_played['Away'] = df_season_played['Away'].astype(str)
 
-all_teams = sorted(list(set(df_sched_valid['Home']) | set(df_sched_valid['Away']) | set(df_season_played['Home']) | set(df_season_played['Away'])))
+all_teams = sorted(list(
+    set(df_sched_valid['Home'].astype(str)) |
+    set(df_sched_valid['Away'].astype(str)) |
+    set(df_season_played['Home']) |
+    set(df_season_played['Away'])
+))
 team_to_idx = {t: i for i, t in enumerate(all_teams)}
 n_teams = len(all_teams)
 
@@ -588,7 +586,7 @@ for _, row in df_season_played.iterrows():
     else: curr_pts[hi] += 1; curr_pts[ai] += 1
 
 played_keys = set(df_season_played['Date_parsed'].dt.strftime('%Y-%m-%d') + "_" + df_season_played['Home'] + "_" + df_season_played['Away'])
-sched_keys = df_sched_valid['Date_parsed'].dt.strftime('%Y-%m-%d') + "_" + df_sched_valid['Home'] + "_" + df_sched_valid['Away']
+sched_keys = df_sched_valid['Date_parsed'].dt.strftime('%Y-%m-%d') + "_" + df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
 rem_matches = df_sched_valid[~sched_keys.isin(played_keys)].copy()
 
 rng = np.random.default_rng(42)
@@ -597,8 +595,8 @@ sim_gd = np.tile(curr_gd, (N_SIMULATIONS, 1))
 sim_gf = np.tile(curr_gf, (N_SIMULATIONS, 1))
 
 for _, row in rem_matches.iterrows():
-    hi, ai = team_to_idx[row['Home']], team_to_idx[row['Away']]
-    probs = predict_match_full(row['Home'], row['Away'], row['Date_parsed'])['probs_arr']
+    hi, ai = team_to_idx[str(row['Home'])], team_to_idx[str(row['Away'])]
+    probs = predict_match_full(str(row['Home']), str(row['Away']), row['Date_parsed'])['probs_arr']
     sampled = rng.choice(64, size=N_SIMULATIONS, p=probs)
     hg_s, ag_s = sampled // 8, sampled % 8
     sim_gf[:, hi] += hg_s; sim_gf[:, ai] += ag_s
