@@ -1,0 +1,48 @@
+name: Yatagarasu AI Auto Pipeline
+
+on:
+  schedule:
+    # 毎日 日本時間 18:00 (UTC 09:00) に自動実行
+    - cron: '0 9 * * *'
+  workflow_dispatch: # 手動テスト実行ボタンを有効化
+
+permissions:
+  contents: write
+
+jobs:
+  run-yatagarasu:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: 日本語フォントのインストール
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Pythonのセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: ライブラリのインストール
+        run: pip install -r requirements.txt
+
+      - name: ヤタガラスAI 完全自律システムの実行
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+        run: python yatagarasu_auto.py
+
+      - name: 最新データ・画像・成績の自動保存
+        run: |
+          git config --global user.name "Yatagarasu-Bot"
+          git config --global user.email "bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Auto update by Yatagarasu AI" || exit 0
+          git push
