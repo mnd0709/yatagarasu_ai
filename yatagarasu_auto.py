@@ -473,8 +473,8 @@ def generate_prediction_images(round_num, preds):
 
 generate_prediction_images(target_round_num, round_predictions)
 
-# --- 8. 試合前日〜当日の自動検知 ＆ X・LINE自動配信 ---
-is_delivery_window = (first_match_date - pd.Timedelta(days=1)) <= today_jst <= last_match_date
+# --- 8. 開催初日（水曜・金曜・土曜）朝8時の自動検知 ＆ X・LINE自動配信 ---
+is_delivery_window = first_match_date <= today_jst <= last_match_date
 already_notified = (target_round_num in state['notified_rounds'])
 
 if is_delivery_window and not already_notified:
