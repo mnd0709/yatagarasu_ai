@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v3.0 Full-Auto (日程自動取得 ＆ 変則開催・1試合単位管理版)
+# Version: v3.1 Full-Auto (日程自動取得 ＋ シーズン優勝シミュレーター搭載)
 # =========================================================
 import os
 import re
@@ -22,14 +22,15 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v3.0)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v3.1)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
 JPN_URL = "https://football-data.co.uk/new/JPN.csv"
 JLEAGUE_SECTION_URL = "https://www.jleague.jp/match/section/j1/{round_num}/"
 LINE_INVITE_URL = "https://lin.ee/TxOkioS"
-SEASON_START_YEAR = 2026  # 2026-27シーズン（8月〜12月は2026年、1月〜7月は2027年として自動判定）
+SEASON_START_YEAR = 2026
+N_SIMULATIONS = 5000
 
 X_API_KEY = os.environ.get("X_API_KEY", "").strip()
 X_API_SECRET = os.environ.get("X_API_SECRET", "").strip()
@@ -60,7 +61,7 @@ def setup_japanese_font():
 
 jp_font_prop = setup_japanese_font()
 
-# --- チーム名変換辞書（英語 ⇔ 日本語・公式表記） ---
+# --- チーム名変換辞書 ---
 en_to_ja = {
     'Kashima Antlers': '鹿島A', 'Kawasaki Frontale': '川崎F',
     'Urawa Reds': '浦和R', 'Verdy': '東京V',
@@ -74,7 +75,6 @@ en_to_ja = {
     'Avispa Fukuoka': 'A福岡', 'Chiba': 'J千葉',
 }
 
-# Jリーグ公式サイトの表記（全角英数を半角に正規化後）→ 英語チーム名
 ja_official_to_en = {
     '鹿島アントラーズ': 'Kashima Antlers', '鹿島': 'Kashima Antlers', '鹿島A': 'Kashima Antlers',
     '川崎フロンターレ': 'Kawasaki Frontale', '川崎F': 'Kawasaki Frontale',
@@ -157,7 +157,6 @@ def fetch_latest_jleague_schedule():
             found_in_round = 0
             current_date_str = None
 
-            # 日付見出しと試合テーブルを上から順に走査
             for elem in soup.find_all(['h4', 'h3', 'div', 'tr']):
                 if elem.name in ['h4', 'h3', 'div']:
                     classes = ' '.join(elem.get('class', []))
@@ -204,7 +203,7 @@ def fetch_latest_jleague_schedule():
         print(f"📅 Jリーグ公式日程から最新スケジュール（全{len(df_new_sched)}試合・節番号付き）を自動更新しました！")
         return True
     else:
-        print("ℹ️ 公式日程ページからの新規取得件数が少ないため、保存済みの『J1_Schedule_2026_27.csv』を使用します。")
+        print("ℹ️ 保存済みの『J1_Schedule_2026_27.csv』を使用します。")
         return False
 
 fetch_latest_jpn()
@@ -374,8 +373,9 @@ def predict_match_full(home_team, away_team, match_date):
     n_h, p_h = 1 / alpha, 1 / (1 + alpha * lambda_home)
     n_a, p_a = 1 / alpha, 1 / (1 + alpha * lambda_away)
 
+    probs_arr = np.zeros(64)
     score_probs = {}
-    total_p = 0.0
+    idx = 0
     for hg in range(8):
         for ag in range(8):
             prob = nbinom.pmf(hg, n_h, p_h) * nbinom.pmf(ag, n_a, p_a)
@@ -391,8 +391,12 @@ def predict_match_full(home_team, away_team, match_date):
             if lambda_home >= lambda_away * 1.5 and hg >= ag + 2: prob *= 1.35
             elif lambda_away >= lambda_home * 1.5 and ag >= hg + 2: prob *= 1.35
 
+            probs_arr[idx] = prob
             score_probs[f'{hg}-{ag}'] = prob
-            total_p += prob
+            idx += 1
+
+    total_p = probs_arr.sum()
+    probs_arr /= total_p
 
     win_p, draw_p, lose_p = 0.0, 0.0, 0.0
     for k in score_probs:
@@ -411,7 +415,8 @@ def predict_match_full(home_team, away_team, match_date):
         'draw': draw_p,
         'lose': lose_p,
         'top3': top3,
-        'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3])
+        'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3]),
+        'probs_arr': probs_arr
     }
 
 # --- 5. 状態管理ファイル（1試合単位で管理）の読み込み ---
@@ -466,7 +471,6 @@ upcoming_sched = df_sched_valid[df_sched_valid['Date_parsed'] >= today_jst].copy
 if upcoming_sched.empty:
     upcoming_sched = df_sched_valid.tail(10).copy()
 
-# 直近の試合日から「3日以上空くまで」の連続開催日を1つの開催グループとする
 upcoming_sched['win_gap'] = upcoming_sched['Date_parsed'].diff().dt.days.fillna(0)
 upcoming_sched['Window_Group'] = (upcoming_sched['win_gap'] >= 3).cumsum()
 target_matches = upcoming_sched[upcoming_sched['Window_Group'] == 0].copy()
@@ -493,7 +497,6 @@ for _, row in target_matches.iterrows():
 
 # --- 8. 表画像（PNG）自動生成 ---
 def generate_prediction_images(title_str, preds):
-    # 1) 勝率予想画像 (win_prob.png)
     fig, ax = plt.subplots(figsize=(12, 6.75), dpi=160)
     ax.axis('off')
     fig.patch.set_facecolor('white')
@@ -539,7 +542,6 @@ def generate_prediction_images(title_str, preds):
     plt.savefig('win_prob.png', bbox_inches='tight', pad_inches=0.05)
     plt.close(fig)
 
-    # 2) スコア予想画像 (score_prob.png)
     fig, ax = plt.subplots(figsize=(12, 6.75), dpi=160)
     ax.axis('off')
     fig.patch.set_facecolor('white')
@@ -597,7 +599,6 @@ if is_delivery_window and unsent_predictions:
     print(f"🚀 {unsent_title}（未配信 {len(unsent_predictions)}試合）の配信タイミングを検知しました！LINEへ送信します...")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
-        # 1通目：勝率予想（ご指定のLINE文面と完全一致）
         msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
         for p in unsent_predictions:
             if len(unsent_rounds) > 1:
@@ -609,7 +610,6 @@ if is_delivery_window and unsent_predictions:
         msg1_lines.append("A:アウェイ側勝利の予想確率")
         msg1_text = "\n".join(msg1_lines)
 
-        # 2通目：スコア予想（ご指定のLINE文面と完全一致）
         msg2_lines = ["【スコア予想】"]
         for p in unsent_predictions:
             if len(unsent_rounds) > 1:
@@ -653,7 +653,82 @@ if is_delivery_window and unsent_predictions:
 else:
     print(f"ℹ️ 本日は配信タイミング外、または {round_title_str} の全試合は配信済みです。")
 
-# --- 10. 状態保存 ＆ Googleサイト自動更新用JSONの出力 ---
+# --- 10. シーズン優勝シミュレーター（5,000回計算・Googleサイト用） ---
+season_start_dt = pd.Timestamp(f"{SEASON_START_YEAR}-08-01")
+df_season_played = df_train[df_train['Date_parsed'] >= season_start_dt].copy()
+df_season_played['Home'] = df_season_played['Home'].astype(str)
+df_season_played['Away'] = df_season_played['Away'].astype(str)
+
+all_teams = sorted(list(
+    set(df_sched_valid['Home'].astype(str)) |
+    set(df_sched_valid['Away'].astype(str)) |
+    set(df_season_played['Home']) |
+    set(df_season_played['Away'])
+))
+team_to_idx = {t: i for i, t in enumerate(all_teams)}
+n_teams = len(all_teams)
+
+curr_pts = np.zeros(n_teams, dtype=int)
+curr_gd = np.zeros(n_teams, dtype=int)
+curr_gf = np.zeros(n_teams, dtype=int)
+curr_played = np.zeros(n_teams, dtype=int)
+
+for _, row in df_season_played.iterrows():
+    hi, ai = team_to_idx[row['Home']], team_to_idx[row['Away']]
+    hg, ag = int(row['HG']), int(row['AG'])
+    curr_played[hi] += 1; curr_played[ai] += 1
+    curr_gf[hi] += hg; curr_gf[ai] += ag
+    curr_gd[hi] += (hg - ag); curr_gd[ai] += (ag - hg)
+    if hg > ag: curr_pts[hi] += 3
+    elif hg < ag: curr_pts[ai] += 3
+    else: curr_pts[hi] += 1; curr_pts[ai] += 1
+
+# 日程変更があっても正確に未消化試合を抽出するため、シーズン内の対戦カード（Home_Away）で照合
+played_pairs = set(df_season_played['Home'] + "_" + df_season_played['Away'])
+sched_pairs = df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
+rem_matches = df_sched_valid[~sched_pairs.isin(played_pairs)].copy()
+
+rng = np.random.default_rng(42)
+sim_pts = np.tile(curr_pts, (N_SIMULATIONS, 1))
+sim_gd = np.tile(curr_gd, (N_SIMULATIONS, 1))
+sim_gf = np.tile(curr_gf, (N_SIMULATIONS, 1))
+
+for _, row in rem_matches.iterrows():
+    hi, ai = team_to_idx[str(row['Home'])], team_to_idx[str(row['Away'])]
+    probs = predict_match_full(str(row['Home']), str(row['Away']), row['Date_parsed'])['probs_arr']
+    sampled = rng.choice(64, size=N_SIMULATIONS, p=probs)
+    hg_s, ag_s = sampled // 8, sampled % 8
+    sim_gf[:, hi] += hg_s; sim_gf[:, ai] += ag_s
+    sim_gd[:, hi] += (hg_s - ag_s); sim_gd[:, ai] += (ag_s - hg_s)
+    sim_pts[:, hi] += np.where(hg_s > ag_s, 3, np.where(hg_s == ag_s, 1, 0))
+    sim_pts[:, ai] += np.where(ag_s > hg_s, 3, np.where(ag_s == hg_s, 1, 0))
+
+comp_score = sim_pts.astype(np.float64) * 1e7 + sim_gd.astype(np.float64) * 1e4 + sim_gf.astype(np.float64) * 1e1 + rng.random((N_SIMULATIONS, n_teams))
+order = np.argsort(-comp_score, axis=1)
+ranks = np.empty_like(order)
+ranks[np.arange(N_SIMULATIONS)[:, None], order] = np.arange(1, n_teams + 1)
+
+sim_rows = []
+for i, team in enumerate(all_teams):
+    tr = ranks[:, i]
+    exp_p = float(np.mean(sim_pts[:, i]))
+    sim_rows.append({
+        'team': en_to_ja.get(team, team),
+        'played': int(curr_played[i]),
+        'curr_pts': int(curr_pts[i]),
+        'add_pts': round(exp_p - curr_pts[i], 1),
+        'exp_pts': round(exp_p, 1),
+        'exp_rank': float(np.mean(tr)),
+        'win_title': round(float(np.mean(tr == 1) * 100), 1),
+        'top3': round(float(np.mean(tr <= 3) * 100), 1),
+        'relegation': round(float(np.mean(tr >= 18) * 100), 1)
+    })
+
+df_sim = pd.DataFrame(sim_rows).sort_values(['exp_rank', 'exp_pts'], ascending=[True, False]).reset_index(drop=True)
+df_sim['rank'] = df_sim.index + 1
+print(f"🏆 シーズン優勝シミュレーター（残り{len(rem_matches)}試合 × {N_SIMULATIONS}回）の計算が完了しました。")
+
+# --- 11. 状態保存 ＆ Googleサイト自動更新用JSONの出力 ---
 with open(state_file, 'w', encoding='utf-8') as f:
     json.dump(state, f, ensure_ascii=False, indent=2)
 
@@ -663,6 +738,7 @@ acc_records = df_acc.to_dict(orient='records') if not df_acc.empty else []
 site_data = {
     'updated_at': now_jst.strftime('%Y-%m-%d %H:%M'),
     'round_num': target_rounds[0] if len(target_rounds) == 1 else round_title_str,
+    'rem_matches_count': int(len(rem_matches)),
     'predictions': [
         {
             'match': p['match'],
@@ -673,6 +749,7 @@ site_data = {
         }
         for p in round_predictions
     ],
+    'simulation': df_sim[['rank', 'team', 'played', 'curr_pts', 'add_pts', 'exp_pts', 'win_title', 'top3', 'relegation']].to_dict(orient='records'),
     'accuracy': {
         'average': avg_acc,
         'rounds': acc_records
