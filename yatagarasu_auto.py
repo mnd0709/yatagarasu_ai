@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v2.1 Full-Auto (Engine v1.5.1 / 第19節基準・軽量版)
+# Version: v2.2 Full-Auto (Engine v1.5.1 / LINE文面完全一致版)
 # =========================================================
 import os
 import re
@@ -19,7 +19,7 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v2.1)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v2.2)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 節番号の基準設定 ---
@@ -480,13 +480,17 @@ if is_delivery_window and not already_notified:
     print(f"🚀 第{target_round_num}節の配信タイミングを検知しました！LINEへ自動送信します...")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
-        msg1_lines = [f"【J1 第{target_round_num}節 勝率予想】", "ヤタガラスAIによる全試合の勝率予測です⚽️\n"]
+        # 1通目：勝率予想（画像と完全一致の文面）
+        msg1_lines = [f"【J1 第{target_round_num}節 最新予想】", "【勝率予想】"]
         for p in round_predictions:
             msg1_lines.append(f"{p['match']}\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
-        msg1_lines.append("\nH:ホーム勝利 D:引き分け A:アウェイ勝利")
+        msg1_lines.append("\nH:ホーム側勝利の予想確率")
+        msg1_lines.append("D:引き分けの予想確率")
+        msg1_lines.append("A:アウェイ側勝利の予想確率")
         msg1_text = "\n".join(msg1_lines)
 
-        msg2_lines = [f"【J1 第{target_round_num}節 スコア予想Top3】", "AIが算出した出現確率上位スコアです🎯\n"]
+        # 2通目：スコア予想（画像と完全一致の文面）
+        msg2_lines = ["【スコア予想】"]
         for p in round_predictions:
             msg2_lines.append(f"{p['match']}\n{p['score_text']}")
         msg2_text = "\n".join(msg2_lines)
