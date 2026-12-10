@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v2.0.1 Full-Auto (Engine v1.5.1 + Simulator v1.0.4)
+# Version: v2.1 Full-Auto (Engine v1.5.1 / 第19節基準・軽量版)
 # =========================================================
 import os
 import re
@@ -19,13 +19,16 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v2.1)')
 print('=========================================================\n')
 
-# --- 0. 設定値 ＆ 環境変数（GitHub Secretsから自動読み込み） ---
+# --- 0. 設定値 ＆ 節番号の基準設定 ---
 JPN_URL = "https://football-data.co.uk/new/JPN.csv"
 LINE_INVITE_URL = "https://lin.ee/TxOkioS"
-N_SIMULATIONS = 5000
+
+# 今週末（2026-12-12）を「第19節」として基準設定（以降の節は自動で+1されます）
+BASE_DATE = "2026-12-12"
+BASE_ROUND = 19
 
 X_API_KEY = os.environ.get("X_API_KEY", "").strip()
 X_API_SECRET = os.environ.get("X_API_SECRET", "").strip()
@@ -36,7 +39,7 @@ LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").stri
 now_jst = pd.Timestamp.now(tz='Asia/Tokyo')
 today_jst = now_jst.tz_localize(None).normalize()
 
-# --- 日本語フォント自動設定（Linux / Windows / Mac対応） ---
+# --- 日本語フォント自動設定 ---
 def setup_japanese_font():
     font_candidates = [
         '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
@@ -70,7 +73,7 @@ def clean_and_unify_teams(df, cols):
         return df
     for col in cols:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.replace(r'^[\s　]+|[\s　]+$', '', regex=True)
+            df[col] = df[col].astype(str).str.replace(r'^[\s ]+|[\s ]+$', '', regex=True)
             df[col] = df[col].replace(team_alias_map)
     return df
 
@@ -120,16 +123,25 @@ df_hist_xg = clean_and_unify_teams(load_csv_safe('years.xG.csv', required=False)
 if df_master.empty or df_schedule.empty:
     raise SystemExit("必須ファイル（JPN.csv または J1_Schedule_2026_27.csv）がありません。")
 
-# --- 2. データの前処理 ＆ 節番号の自動割り当て ---
+# --- 2. データの前処理 ＆ 正確な節番号の割り当て ---
 df_master['Date_parsed'] = robust_date_parse(df_master['Date'])
 df_schedule['Date_parsed'] = robust_date_parse(df_schedule['Date'])
 
 df_train = df_master.dropna(subset=['Date_parsed', 'HG', 'AG', 'Home', 'Away']).sort_values('Date_parsed').copy()
 df_sched_valid = df_schedule.dropna(subset=['Date_parsed', 'Home', 'Away']).sort_values('Date_parsed').copy()
 
-# スケジュールを日付間隔（3日以上空いたら次の節）で自動的に節番号へグループ化
-df_sched_valid['gap'] = df_sched_valid['Date_parsed'].diff().dt.days.fillna(0)
-df_sched_valid['Round_Num'] = (df_sched_valid['gap'] >= 3).cumsum() + 1
+round_col = next((c for c in df_sched_valid.columns if str(c).strip().lower() in ['round', '節', 'sec', 'matchday']), None)
+if round_col:
+    extracted = df_sched_valid[round_col].astype(str).str.extract(r'(\d+)')[0]
+    df_sched_valid['Round_Num'] = pd.to_numeric(extracted, errors='coerce')
+
+if not round_col or df_sched_valid['Round_Num'].isna().any():
+    df_sched_valid['gap'] = df_sched_valid['Date_parsed'].diff().dt.days.fillna(0)
+    raw_round = (df_sched_valid['gap'] >= 3).cumsum() + 1
+    base_dt = pd.to_datetime(BASE_DATE)
+    closest_idx = (df_sched_valid['Date_parsed'] - base_dt).abs().idxmin()
+    offset = BASE_ROUND - int(raw_round.loc[closest_idx])
+    df_sched_valid['Round_Num'] = raw_round + offset
 
 # 長期xG辞書
 hist_xg_dict = {}
@@ -256,9 +268,8 @@ def predict_match_full(home_team, away_team, match_date):
     n_h, p_h = 1 / alpha, 1 / (1 + alpha * lambda_home)
     n_a, p_a = 1 / alpha, 1 / (1 + alpha * lambda_away)
 
-    probs_arr = np.zeros(64)
     score_probs = {}
-    idx = 0
+    total_p = 0.0
     for hg in range(8):
         for ag in range(8):
             prob = nbinom.pmf(hg, n_h, p_h) * nbinom.pmf(ag, n_a, p_a)
@@ -274,12 +285,8 @@ def predict_match_full(home_team, away_team, match_date):
             if lambda_home >= lambda_away * 1.5 and hg >= ag + 2: prob *= 1.35
             elif lambda_away >= lambda_home * 1.5 and ag >= hg + 2: prob *= 1.35
 
-            probs_arr[idx] = prob
             score_probs[f'{hg}-{ag}'] = prob
-            idx += 1
-
-    total_p = probs_arr.sum()
-    probs_arr /= total_p
+            total_p += prob
 
     win_p, draw_p, lose_p = 0.0, 0.0, 0.0
     for k in score_probs:
@@ -298,11 +305,10 @@ def predict_match_full(home_team, away_team, match_date):
         'draw': draw_p,
         'lose': lose_p,
         'top3': top3,
-        'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3]),
-        'probs_arr': probs_arr
+        'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3])
     }
 
-# --- 5. 状態管理ファイル（配信済み節・結果待ち節）の読み込み ---
+# --- 5. 状態管理ファイルの読み込み ---
 state_file = 'auto_state.json'
 if os.path.exists(state_file):
     with open(state_file, 'r', encoding='utf-8') as f:
@@ -466,14 +472,13 @@ def generate_prediction_images(round_num, preds):
 
 generate_prediction_images(target_round_num, round_predictions)
 
-# --- 8. 開催初日（水曜・金曜・土曜）朝8時の自動検知 ＆ X・LINE自動配信 ---
+# --- 8. 開催初日（水曜・金曜・土曜）朝8時の自動検知 ＆ LINE自動配信 ---
 is_delivery_window = first_match_date <= today_jst <= last_match_date
 already_notified = (target_round_num in state['notified_rounds'])
 
 if is_delivery_window and not already_notified:
-    print(f"🚀 第{target_round_num}節の配信タイミングを検知しました！XとLINEへ自動送信します...")
+    print(f"🚀 第{target_round_num}節の配信タイミングを検知しました！LINEへ自動送信します...")
 
-    # A. LINE 2通分割送信（1通目：勝率予想、2通目：スコア予想）
     if LINE_CHANNEL_ACCESS_TOKEN:
         msg1_lines = [f"【J1 第{target_round_num}節 勝率予想】", "ヤタガラスAIによる全試合の勝率予測です⚽️\n"]
         for p in round_predictions:
@@ -508,7 +513,6 @@ if is_delivery_window and not already_notified:
     else:
         print("ℹ️ LINE_CHANNEL_ACCESS_TOKEN 未設定のためLINE送信はスキップしました。")
 
-    # B. X（Twitter）自動ポスト（キー設定時のみ動作）
     if X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_SECRET:
         try:
             import tweepy
@@ -537,8 +541,6 @@ if is_delivery_window and not already_notified:
             print("✅ X（Twitter）へ勝率予想画像を自動ポストしました！")
         except Exception as e:
             print(f"⚠️ X投稿エラー: {e}")
-    else:
-        print("ℹ️ X APIキー未設定のためX投稿はスキップしました。")
 
     state['notified_rounds'].append(target_round_num)
     state['saved_predictions'][str(target_round_num)] = [
@@ -554,81 +556,7 @@ if is_delivery_window and not already_notified:
 else:
     print(f"ℹ️ 本日は配信タイミング外、または第{target_round_num}節は配信済みです。")
 
-# --- 9. シーズン順位シミュレーター（5,000回計算） ---
-sched_min_date = df_sched_valid['Date_parsed'].min()
-season_start = pd.Timestamp('2026-08-01') if (pd.notna(sched_min_date) and sched_min_date >= pd.Timestamp('2026-08-01')) else sched_min_date
-df_season_played = df_train[df_train['Date_parsed'] >= season_start].copy()
-df_season_played['Home'] = df_season_played['Home'].astype(str)
-df_season_played['Away'] = df_season_played['Away'].astype(str)
-
-all_teams = sorted(list(
-    set(df_sched_valid['Home'].astype(str)) |
-    set(df_sched_valid['Away'].astype(str)) |
-    set(df_season_played['Home']) |
-    set(df_season_played['Away'])
-))
-team_to_idx = {t: i for i, t in enumerate(all_teams)}
-n_teams = len(all_teams)
-
-curr_pts = np.zeros(n_teams, dtype=int)
-curr_gd = np.zeros(n_teams, dtype=int)
-curr_gf = np.zeros(n_teams, dtype=int)
-curr_played = np.zeros(n_teams, dtype=int)
-
-for _, row in df_season_played.iterrows():
-    hi, ai = team_to_idx[row['Home']], team_to_idx[row['Away']]
-    hg, ag = int(row['HG']), int(row['AG'])
-    curr_played[hi] += 1; curr_played[ai] += 1
-    curr_gf[hi] += hg; curr_gf[ai] += ag
-    curr_gd[hi] += (hg - ag); curr_gd[ai] += (ag - hg)
-    if hg > ag: curr_pts[hi] += 3
-    elif hg < ag: curr_pts[ai] += 3
-    else: curr_pts[hi] += 1; curr_pts[ai] += 1
-
-played_keys = set(df_season_played['Date_parsed'].dt.strftime('%Y-%m-%d') + "_" + df_season_played['Home'] + "_" + df_season_played['Away'])
-sched_keys = df_sched_valid['Date_parsed'].dt.strftime('%Y-%m-%d') + "_" + df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
-rem_matches = df_sched_valid[~sched_keys.isin(played_keys)].copy()
-
-rng = np.random.default_rng(42)
-sim_pts = np.tile(curr_pts, (N_SIMULATIONS, 1))
-sim_gd = np.tile(curr_gd, (N_SIMULATIONS, 1))
-sim_gf = np.tile(curr_gf, (N_SIMULATIONS, 1))
-
-for _, row in rem_matches.iterrows():
-    hi, ai = team_to_idx[str(row['Home'])], team_to_idx[str(row['Away'])]
-    probs = predict_match_full(str(row['Home']), str(row['Away']), row['Date_parsed'])['probs_arr']
-    sampled = rng.choice(64, size=N_SIMULATIONS, p=probs)
-    hg_s, ag_s = sampled // 8, sampled % 8
-    sim_gf[:, hi] += hg_s; sim_gf[:, ai] += ag_s
-    sim_gd[:, hi] += (hg_s - ag_s); sim_gd[:, ai] += (ag_s - hg_s)
-    sim_pts[:, hi] += np.where(hg_s > ag_s, 3, np.where(hg_s == ag_s, 1, 0))
-    sim_pts[:, ai] += np.where(ag_s > hg_s, 3, np.where(ag_s == hg_s, 1, 0))
-
-comp_score = sim_pts.astype(np.float64) * 1e7 + sim_gd.astype(np.float64) * 1e4 + sim_gf.astype(np.float64) * 1e1 + rng.random((N_SIMULATIONS, n_teams))
-order = np.argsort(-comp_score, axis=1)
-ranks = np.empty_like(order)
-ranks[np.arange(N_SIMULATIONS)[:, None], order] = np.arange(1, n_teams + 1)
-
-sim_rows = []
-for i, team in enumerate(all_teams):
-    tr = ranks[:, i]
-    exp_p = float(np.mean(sim_pts[:, i]))
-    sim_rows.append({
-        'team': en_to_ja.get(team, team),
-        'played': int(curr_played[i]),
-        'curr_pts': int(curr_pts[i]),
-        'add_pts': round(exp_p - curr_pts[i], 1),
-        'exp_pts': round(exp_p, 1),
-        'exp_rank': float(np.mean(tr)),
-        'win_title': round(float(np.mean(tr == 1) * 100), 1),
-        'top3': round(float(np.mean(tr <= 3) * 100), 1),
-        'relegation': round(float(np.mean(tr >= 18) * 100), 1)
-    })
-
-df_sim = pd.DataFrame(sim_rows).sort_values(['exp_rank', 'exp_pts'], ascending=[True, False]).reset_index(drop=True)
-df_sim['rank'] = df_sim.index + 1
-
-# --- 10. 状態保存 ＆ Googleサイト自動更新用JSONの出力 ---
+# --- 9. 状態保存 ＆ Googleサイト自動更新用JSONの出力 ---
 with open(state_file, 'w', encoding='utf-8') as f:
     json.dump(state, f, ensure_ascii=False, indent=2)
 
@@ -648,7 +576,6 @@ site_data = {
         }
         for p in round_predictions
     ],
-    'simulation': df_sim[['rank', 'team', 'played', 'curr_pts', 'add_pts', 'exp_pts', 'win_title', 'top3', 'relegation']].to_dict(orient='records'),
     'accuracy': {
         'average': avg_acc,
         'rounds': acc_records
