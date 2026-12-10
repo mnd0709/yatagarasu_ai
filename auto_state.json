@@ -1,5 +1,7 @@
 {
   "notified_rounds": [],
   "evaluated_rounds": [],
-  "saved_predictions": {}
+  "saved_predictions": {},
+  "notified_matches": [],
+  "saved_matches": {}
 }
