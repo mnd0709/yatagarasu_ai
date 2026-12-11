@@ -1,6 +1,7 @@
 {
-  "updated_at": "2026-12-10 19:59",
+  "updated_at": "2026-12-11 09:00",
   "round_num": 19,
+  "rem_matches_count": 203,
   "predictions": [
     {
       "match": "清水S vs V神戸",
@@ -71,6 +72,228 @@
       "draw": 27,
       "lose": 61,
       "score": "0-1(23%), 0-0(20%), 0-2(17%)"
+    }
+  ],
+  "simulation": [
+    {
+      "rank": 1,
+      "team": "F東京",
+      "played": 18,
+      "curr_pts": 41,
+      "add_pts": 39.2,
+      "exp_pts": 80.2,
+      "win_title": 73.5,
+      "top3": 96.6,
+      "relegation": 0.0
+    },
+    {
+      "rank": 2,
+      "team": "町田Z",
+      "played": 17,
+      "curr_pts": 34,
+      "add_pts": 37.7,
+      "exp_pts": 71.7,
+      "win_title": 9.7,
+      "top3": 61.9,
+      "relegation": 0.0
+    },
+    {
+      "rank": 3,
+      "team": "V神戸",
+      "played": 17,
+      "curr_pts": 33,
+      "add_pts": 38.0,
+      "exp_pts": 71.0,
+      "win_title": 7.4,
+      "top3": 54.5,
+      "relegation": 0.0
+    },
+    {
+      "rank": 4,
+      "team": "柏R",
+      "played": 17,
+      "curr_pts": 37,
+      "add_pts": 33.8,
+      "exp_pts": 70.8,
+      "win_title": 7.1,
+      "top3": 50.3,
+      "relegation": 0.0
+    },
+    {
+      "rank": 5,
+      "team": "S広島",
+      "played": 18,
+      "curr_pts": 32,
+      "add_pts": 34.9,
+      "exp_pts": 66.9,
+      "win_title": 1.9,
+      "top3": 25.0,
+      "relegation": 0.0
+    },
+    {
+      "rank": 6,
+      "team": "横浜FM",
+      "played": 18,
+      "curr_pts": 28,
+      "add_pts": 35.0,
+      "exp_pts": 63.0,
+      "win_title": 0.3,
+      "top3": 8.9,
+      "relegation": 0.0
+    },
+    {
+      "rank": 7,
+      "team": "川崎F",
+      "played": 18,
+      "curr_pts": 28,
+      "add_pts": 28.9,
+      "exp_pts": 56.9,
+      "win_title": 0.0,
+      "top3": 0.9,
+      "relegation": 0.0
+    },
+    {
+      "rank": 8,
+      "team": "鹿島A",
+      "played": 17,
+      "curr_pts": 25,
+      "add_pts": 31.4,
+      "exp_pts": 56.4,
+      "win_title": 0.0,
+      "top3": 1.2,
+      "relegation": 0.0
+    },
+    {
+      "rank": 9,
+      "team": "京都S",
+      "played": 17,
+      "curr_pts": 22,
+      "add_pts": 32.5,
+      "exp_pts": 54.5,
+      "win_title": 0.0,
+      "top3": 0.7,
+      "relegation": 0.1
+    },
+    {
+      "rank": 10,
+      "team": "F岡山",
+      "played": 18,
+      "curr_pts": 25,
+      "add_pts": 24.1,
+      "exp_pts": 49.1,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 1.0
+    },
+    {
+      "rank": 11,
+      "team": "名古屋G",
+      "played": 18,
+      "curr_pts": 22,
+      "add_pts": 25.9,
+      "exp_pts": 47.9,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 1.4
+    },
+    {
+      "rank": 12,
+      "team": "浦和R",
+      "played": 18,
+      "curr_pts": 24,
+      "add_pts": 22.4,
+      "exp_pts": 46.4,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 3.2
+    },
+    {
+      "rank": 13,
+      "team": "J千葉",
+      "played": 18,
+      "curr_pts": 19,
+      "add_pts": 26.4,
+      "exp_pts": 45.4,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 5.4
+    },
+    {
+      "rank": 14,
+      "team": "C大阪",
+      "played": 18,
+      "curr_pts": 19,
+      "add_pts": 24.3,
+      "exp_pts": 43.3,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 11.9
+    },
+    {
+      "rank": 15,
+      "team": "G大阪",
+      "played": 17,
+      "curr_pts": 16,
+      "add_pts": 26.5,
+      "exp_pts": 42.5,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 13.4
+    },
+    {
+      "rank": 16,
+      "team": "東京V",
+      "played": 18,
+      "curr_pts": 18,
+      "add_pts": 20.6,
+      "exp_pts": 38.6,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 36.5
+    },
+    {
+      "rank": 17,
+      "team": "水戸H",
+      "played": 18,
+      "curr_pts": 19,
+      "add_pts": 19.4,
+      "exp_pts": 38.4,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 36.2
+    },
+    {
+      "rank": 18,
+      "team": "V長崎",
+      "played": 18,
+      "curr_pts": 15,
+      "add_pts": 22.5,
+      "exp_pts": 37.5,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 40.5
+    },
+    {
+      "rank": 19,
+      "team": "清水S",
+      "played": 18,
+      "curr_pts": 19,
+      "add_pts": 17.6,
+      "exp_pts": 36.6,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 53.4
+    },
+    {
+      "rank": 20,
+      "team": "A福岡",
+      "played": 18,
+      "curr_pts": 8,
+      "add_pts": 18.2,
+      "exp_pts": 26.2,
+      "win_title": 0.0,
+      "top3": 0.0,
+      "relegation": 97.1
     }
   ],
   "accuracy": {
