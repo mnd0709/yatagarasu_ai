@@ -2,6 +2,98 @@
   "notified_rounds": [],
   "evaluated_rounds": [],
   "saved_predictions": {},
-  "notified_matches": [],
-  "saved_matches": {}
+  "notified_matches": [
+    "R19_Shimizu S-Pulse_Vissel Kobe",
+    "R19_Cerezo Osaka_Machida",
+    "R19_Gamba Osaka_Verdy",
+    "R19_Urawa Reds_Kawasaki Frontale",
+    "R19_Yokohama F. Marinos_V-Varen Nagasaki",
+    "R19_Kyoto_Chiba",
+    "R19_Fagiano Okayama_Kashiwa Reysol",
+    "R19_Sanfrecce Hiroshima_Kashima Antlers",
+    "R19_Nagoya Grampus_Mito",
+    "R19_Avispa Fukuoka_FC Tokyo"
+  ],
+  "saved_matches": {
+    "R19_Shimizu S-Pulse_Vissel Kobe": {
+      "round_num": 19,
+      "date": "2026-12-12",
+      "home_en": "Shimizu S-Pulse",
+      "away_en": "Vissel Kobe",
+      "match": "清水S vs V神戸",
+      "pred_res": "A"
+    },
+    "R19_Cerezo Osaka_Machida": {
+      "round_num": 19,
+      "date": "2026-12-12",
+      "home_en": "Cerezo Osaka",
+      "away_en": "Machida",
+      "match": "C大阪 vs 町田Z",
+      "pred_res": "A"
+    },
+    "R19_Gamba Osaka_Verdy": {
+      "round_num": 19,
+      "date": "2026-12-12",
+      "home_en": "Gamba Osaka",
+      "away_en": "Verdy",
+      "match": "G大阪 vs 東京V",
+      "pred_res": "D"
+    },
+    "R19_Urawa Reds_Kawasaki Frontale": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Urawa Reds",
+      "away_en": "Kawasaki Frontale",
+      "match": "浦和R vs 川崎F",
+      "pred_res": "A"
+    },
+    "R19_Yokohama F. Marinos_V-Varen Nagasaki": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Yokohama F. Marinos",
+      "away_en": "V-Varen Nagasaki",
+      "match": "横浜FM vs V長崎",
+      "pred_res": "H"
+    },
+    "R19_Kyoto_Chiba": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Kyoto",
+      "away_en": "Chiba",
+      "match": "京都S vs J千葉",
+      "pred_res": "H"
+    },
+    "R19_Fagiano Okayama_Kashiwa Reysol": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Fagiano Okayama",
+      "away_en": "Kashiwa Reysol",
+      "match": "F岡山 vs 柏R",
+      "pred_res": "A"
+    },
+    "R19_Sanfrecce Hiroshima_Kashima Antlers": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Sanfrecce Hiroshima",
+      "away_en": "Kashima Antlers",
+      "match": "S広島 vs 鹿島A",
+      "pred_res": "H"
+    },
+    "R19_Nagoya Grampus_Mito": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Nagoya Grampus",
+      "away_en": "Mito",
+      "match": "名古屋G vs 水戸H",
+      "pred_res": "H"
+    },
+    "R19_Avispa Fukuoka_FC Tokyo": {
+      "round_num": 19,
+      "date": "2026-12-13",
+      "home_en": "Avispa Fukuoka",
+      "away_en": "FC Tokyo",
+      "match": "A福岡 vs F東京",
+      "pred_res": "A"
+    }
+  }
 }
