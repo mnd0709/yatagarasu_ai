@@ -1,29 +1,8 @@
 {
-  "updated_at": "2026-12-12 08:56",
+  "updated_at": "2026-12-13 08:54",
   "round_num": 19,
   "rem_matches_count": 203,
   "predictions": [
-    {
-      "match": "清水S vs V神戸",
-      "win": 10,
-      "draw": 16,
-      "lose": 74,
-      "score": "0-2(16%), 0-1(15%), 0-3(11%)"
-    },
-    {
-      "match": "C大阪 vs 町田Z",
-      "win": 10,
-      "draw": 14,
-      "lose": 76,
-      "score": "0-2(16%), 0-1(13%), 0-3(11%)"
-    },
-    {
-      "match": "G大阪 vs 東京V",
-      "win": 30,
-      "draw": 41,
-      "lose": 28,
-      "score": "0-0(20%), 1-1(16%), 1-0(12%)"
-    },
     {
       "match": "浦和R vs 川崎F",
       "win": 32,
