@@ -5,10 +5,11 @@
 9,2026-10-10,FC Tokyo,Urawa Reds
 9,2026-10-10,Avispa Fukuoka,Fagiano Okayama
 9,2026-10-10,Kyoto,Machida
-9,2026-10-11,Verdy,Sanfrecce Hiroshima
-9,2026-10-11,Kawasaki Frontale,Nagoya Grampus
 9,2026-10-11,Chiba,V-Varen Nagasaki
 9,2026-10-11,Mito,Shimizu S-Pulse
+9,2026-10-11,Verdy,Sanfrecce Hiroshima
+9,2026-10-11,Kawasaki Frontale,Nagoya Grampus
+10,2026-10-17,Mito,Urawa Reds
 10,2026-10-17,Kashiwa Reysol,Nagoya Grampus
 10,2026-10-17,Shimizu S-Pulse,Gamba Osaka
 10,2026-10-17,Chiba,Yokohama F. Marinos
@@ -16,29 +17,28 @@
 10,2026-10-17,Sanfrecce Hiroshima,Kyoto
 10,2026-10-17,Kashima Antlers,V-Varen Nagasaki
 10,2026-10-17,Cerezo Osaka,Kawasaki Frontale
-10,2026-10-17,Mito,Urawa Reds
-10,2026-10-18,Machida,Avispa Fukuoka
 10,2026-10-18,Fagiano Okayama,Vissel Kobe
+10,2026-10-18,Machida,Avispa Fukuoka
 11,2026-10-21,FC Tokyo,Kashiwa Reysol
-11,2026-10-21,Urawa Reds,Chiba
-11,2026-10-21,Avispa Fukuoka,Gamba Osaka
-11,2026-10-21,Fagiano Okayama,Mito
-11,2026-10-21,Kyoto,Kashima Antlers
-11,2026-10-21,V-Varen Nagasaki,Sanfrecce Hiroshima
-11,2026-10-21,Shimizu S-Pulse,Machida
-11,2026-10-21,Kawasaki Frontale,Vissel Kobe
-11,2026-10-21,Yokohama F. Marinos,Verdy
 11,2026-10-21,Nagoya Grampus,Cerezo Osaka
+11,2026-10-21,Kawasaki Frontale,Vissel Kobe
+11,2026-10-21,Shimizu S-Pulse,Machida
+11,2026-10-21,V-Varen Nagasaki,Sanfrecce Hiroshima
+11,2026-10-21,Yokohama F. Marinos,Verdy
+11,2026-10-21,Fagiano Okayama,Mito
+11,2026-10-21,Avispa Fukuoka,Gamba Osaka
+11,2026-10-21,Urawa Reds,Chiba
+11,2026-10-21,Kyoto,Kashima Antlers
 12,2026-10-24,Sanfrecce Hiroshima,Shimizu S-Pulse
 12,2026-10-24,Kashima Antlers,Kashiwa Reysol
 12,2026-10-24,Verdy,Avispa Fukuoka
 12,2026-10-24,Vissel Kobe,Machida
 12,2026-10-24,Gamba Osaka,Kyoto
-12,2026-10-25,Kawasaki Frontale,Fagiano Okayama
-12,2026-10-25,FC Tokyo,Mito
-12,2026-10-25,Urawa Reds,V-Varen Nagasaki
-12,2026-10-25,Nagoya Grampus,Yokohama F. Marinos
 12,2026-10-25,Cerezo Osaka,Chiba
+12,2026-10-25,Nagoya Grampus,Yokohama F. Marinos
+12,2026-10-25,FC Tokyo,Mito
+12,2026-10-25,Kawasaki Frontale,Fagiano Okayama
+12,2026-10-25,Urawa Reds,V-Varen Nagasaki
 13,2026-10-31,Mito,Sanfrecce Hiroshima
 13,2026-10-31,Kyoto,Shimizu S-Pulse
 13,2026-10-31,Fagiano Okayama,FC Tokyo
@@ -49,155 +49,155 @@
 13,2026-11-01,Chiba,Avispa Fukuoka
 13,2026-11-01,V-Varen Nagasaki,Verdy
 13,2026-11-01,Machida,Gamba Osaka
-14,2026-11-07,Kashiwa Reysol,Kawasaki Frontale
-14,2026-11-07,Avispa Fukuoka,V-Varen Nagasaki
-14,2026-11-07,FC Tokyo,Kashima Antlers
-14,2026-11-07,Yokohama F. Marinos,Fagiano Okayama
-14,2026-11-07,Shimizu S-Pulse,Verdy
 14,2026-11-07,Nagoya Grampus,Kyoto
+14,2026-11-07,Shimizu S-Pulse,Verdy
+14,2026-11-07,Yokohama F. Marinos,Fagiano Okayama
+14,2026-11-07,Avispa Fukuoka,V-Varen Nagasaki
+14,2026-11-07,Kashiwa Reysol,Kawasaki Frontale
+14,2026-11-07,FC Tokyo,Kashima Antlers
 14,2026-11-08,Vissel Kobe,Urawa Reds
 14,2026-11-08,Machida,Sanfrecce Hiroshima
 14,2026-11-08,Gamba Osaka,Cerezo Osaka
 14,2026-11-08,Chiba,Mito
-15,2026-11-20,Kashiwa Reysol,Chiba
 15,2026-11-20,Kashima Antlers,Shimizu S-Pulse
+15,2026-11-20,Kashiwa Reysol,Chiba
 15,2026-11-20,Vissel Kobe,Mito
-15,2026-11-21,Kawasaki Frontale,Avispa Fukuoka
-15,2026-11-21,Sanfrecce Hiroshima,Yokohama F. Marinos
-15,2026-11-21,Cerezo Osaka,FC Tokyo
-15,2026-11-21,Machida,V-Varen Nagasaki
 15,2026-11-21,Verdy,Nagoya Grampus
+15,2026-11-21,Machida,V-Varen Nagasaki
 15,2026-11-21,Kyoto,Urawa Reds
+15,2026-11-21,Sanfrecce Hiroshima,Yokohama F. Marinos
+15,2026-11-21,Kawasaki Frontale,Avispa Fukuoka
+15,2026-11-21,Cerezo Osaka,FC Tokyo
 15,2026-11-21,Gamba Osaka,Fagiano Okayama
-16,2026-11-25,Avispa Fukuoka,Yokohama F. Marinos
-16,2026-11-25,V-Varen Nagasaki,Kawasaki Frontale
-16,2026-11-25,Fagiano Okayama,Shimizu S-Pulse
-16,2026-11-25,Urawa Reds,Cerezo Osaka
 16,2026-11-25,Chiba,Nagoya Grampus
 16,2026-11-25,FC Tokyo,Sanfrecce Hiroshima
+16,2026-11-25,Urawa Reds,Cerezo Osaka
 16,2026-11-25,Mito,Verdy
+16,2026-11-25,V-Varen Nagasaki,Kawasaki Frontale
+16,2026-11-25,Fagiano Okayama,Shimizu S-Pulse
+16,2026-11-25,Avispa Fukuoka,Yokohama F. Marinos
 17,2026-11-28,Shimizu S-Pulse,Urawa Reds
 17,2026-11-28,Kyoto,Cerezo Osaka
 17,2026-11-28,Kashima Antlers,Fagiano Okayama
 17,2026-11-28,Vissel Kobe,Chiba
 17,2026-11-28,Kashiwa Reysol,Sanfrecce Hiroshima
-17,2026-11-29,Machida,Verdy
-17,2026-11-29,Kawasaki Frontale,Gamba Osaka
+17,2026-11-29,Yokohama F. Marinos,FC Tokyo
 17,2026-11-29,Nagoya Grampus,Avispa Fukuoka
 17,2026-11-29,Mito,V-Varen Nagasaki
-17,2026-11-29,Yokohama F. Marinos,FC Tokyo
+17,2026-11-29,Machida,Verdy
+17,2026-11-29,Kawasaki Frontale,Gamba Osaka
 18,2026-12-04,FC Tokyo,Kawasaki Frontale
 18,2026-12-05,Chiba,Kashima Antlers
 18,2026-12-05,Urawa Reds,Nagoya Grampus
 18,2026-12-05,Verdy,Kyoto
 18,2026-12-05,Cerezo Osaka,Mito
 18,2026-12-05,V-Varen Nagasaki,Shimizu S-Pulse
-18,2026-12-06,Machida,Fagiano Okayama
-18,2026-12-06,Gamba Osaka,Yokohama F. Marinos
-18,2026-12-06,Sanfrecce Hiroshima,Vissel Kobe
 18,2026-12-06,Kashiwa Reysol,Avispa Fukuoka
+18,2026-12-06,Gamba Osaka,Yokohama F. Marinos
+18,2026-12-06,Machida,Fagiano Okayama
+18,2026-12-06,Sanfrecce Hiroshima,Vissel Kobe
 19,2026-12-12,Shimizu S-Pulse,Vissel Kobe
 19,2026-12-12,Cerezo Osaka,Machida
 19,2026-12-12,Gamba Osaka,Verdy
+19,2026-12-13,Sanfrecce Hiroshima,Kashima Antlers
 19,2026-12-13,Urawa Reds,Kawasaki Frontale
 19,2026-12-13,Yokohama F. Marinos,V-Varen Nagasaki
 19,2026-12-13,Kyoto,Chiba
 19,2026-12-13,Fagiano Okayama,Kashiwa Reysol
-19,2026-12-13,Sanfrecce Hiroshima,Kashima Antlers
 19,2026-12-13,Nagoya Grampus,Mito
 19,2026-12-13,Avispa Fukuoka,FC Tokyo
 16,2026-12-16,Kashima Antlers,Machida
 16,2026-12-16,Gamba Osaka,Kashiwa Reysol
-20,2026-12-19,Kashima Antlers,Verdy
-20,2026-12-19,V-Varen Nagasaki,Urawa Reds
-20,2026-12-19,Kawasaki Frontale,Kashiwa Reysol
-20,2026-12-19,Vissel Kobe,Yokohama F. Marinos
-20,2026-12-19,Gamba Osaka,Machida
-20,2026-12-19,Avispa Fukuoka,Shimizu S-Pulse
 20,2026-12-19,Mito,FC Tokyo
-20,2026-12-19,Chiba,Cerezo Osaka
+20,2026-12-19,Avispa Fukuoka,Shimizu S-Pulse
 20,2026-12-19,Nagoya Grampus,Sanfrecce Hiroshima
+20,2026-12-19,Chiba,Cerezo Osaka
 20,2026-12-19,Kyoto,Fagiano Okayama
+20,2026-12-19,Gamba Osaka,Machida
+20,2026-12-19,Kawasaki Frontale,Kashiwa Reysol
+20,2026-12-19,Kashima Antlers,Verdy
+20,2026-12-19,Vissel Kobe,Yokohama F. Marinos
+20,2026-12-19,V-Varen Nagasaki,Urawa Reds
 21,2027-02-13,Nagoya Grampus,FC Tokyo
 21,2027-02-13,Kashima Antlers,Mito
 21,2027-02-13,Kashiwa Reysol,Shimizu S-Pulse
 21,2027-02-13,Machida,Chiba
-21,2027-02-13,Cerezo Osaka,Gamba Osaka
 21,2027-02-13,Vissel Kobe,Kawasaki Frontale
 21,2027-02-13,Sanfrecce Hiroshima,Fagiano Okayama
 21,2027-02-13,V-Varen Nagasaki,Avispa Fukuoka
 21,2027-02-13,Kyoto,Yokohama F. Marinos
+21,2027-02-13,Cerezo Osaka,Gamba Osaka
 21,2027-02-14,Verdy,Urawa Reds
-22,2027-02-20,Avispa Fukuoka,Nagoya Grampus
-22,2027-02-20,Cerezo Osaka,Vissel Kobe
-22,2027-02-20,Sanfrecce Hiroshima,Verdy
-22,2027-02-20,Fagiano Okayama,Gamba Osaka
-22,2027-02-20,Shimizu S-Pulse,Kyoto
-22,2027-02-20,FC Tokyo,V-Varen Nagasaki
-22,2027-02-20,Chiba,Kawasaki Frontale
-22,2027-02-20,Urawa Reds,Kashima Antlers
-22,2027-02-20,Mito,Kashiwa Reysol
 22,2027-02-20,Yokohama F. Marinos,Machida
-23,2027-02-27,V-Varen Nagasaki,Kashiwa Reysol
-23,2027-02-27,Fagiano Okayama,Kashima Antlers
-23,2027-02-27,Gamba Osaka,Avispa Fukuoka
-23,2027-02-27,Kyoto,Verdy
-23,2027-02-27,Shimizu S-Pulse,Sanfrecce Hiroshima
-23,2027-02-27,Yokohama F. Marinos,Cerezo Osaka
-23,2027-02-27,Chiba,FC Tokyo
-23,2027-02-27,Mito,Vissel Kobe
-23,2027-02-27,Nagoya Grampus,Urawa Reds
+22,2027-02-20,Chiba,Kawasaki Frontale
+22,2027-02-20,Mito,Kashiwa Reysol
+22,2027-02-20,Urawa Reds,Kashima Antlers
+22,2027-02-20,FC Tokyo,V-Varen Nagasaki
+22,2027-02-20,Fagiano Okayama,Gamba Osaka
+22,2027-02-20,Sanfrecce Hiroshima,Verdy
+22,2027-02-20,Cerezo Osaka,Vissel Kobe
+22,2027-02-20,Avispa Fukuoka,Nagoya Grampus
+22,2027-02-20,Shimizu S-Pulse,Kyoto
 23,2027-02-27,Kawasaki Frontale,Machida
-24,2027-03-06,Cerezo Osaka,Sanfrecce Hiroshima
-24,2027-03-06,V-Varen Nagasaki,Mito
-24,2027-03-06,Avispa Fukuoka,Kashiwa Reysol
-24,2027-03-06,Vissel Kobe,Fagiano Okayama
-24,2027-03-06,Gamba Osaka,Nagoya Grampus
-24,2027-03-06,Kashima Antlers,Chiba
+23,2027-02-27,Nagoya Grampus,Urawa Reds
+23,2027-02-27,Mito,Vissel Kobe
+23,2027-02-27,Chiba,FC Tokyo
+23,2027-02-27,Yokohama F. Marinos,Cerezo Osaka
+23,2027-02-27,Shimizu S-Pulse,Sanfrecce Hiroshima
+23,2027-02-27,Gamba Osaka,Avispa Fukuoka
+23,2027-02-27,Fagiano Okayama,Kashima Antlers
+23,2027-02-27,V-Varen Nagasaki,Kashiwa Reysol
+23,2027-02-27,Kyoto,Verdy
 24,2027-03-06,Kawasaki Frontale,Urawa Reds
-24,2027-03-06,Machida,Shimizu S-Pulse
-24,2027-03-06,Verdy,Yokohama F. Marinos
 24,2027-03-06,Kyoto,FC Tokyo
-25,2027-03-10,Sanfrecce Hiroshima,Avispa Fukuoka
-25,2027-03-10,Fagiano Okayama,Yokohama F. Marinos
-25,2027-03-10,Vissel Kobe,Gamba Osaka
-25,2027-03-10,Shimizu S-Pulse,Kawasaki Frontale
-25,2027-03-10,Machida,Kashima Antlers
-25,2027-03-10,Kashiwa Reysol,Kyoto
-25,2027-03-10,Chiba,Verdy
-25,2027-03-10,Urawa Reds,FC Tokyo
-25,2027-03-10,Mito,Cerezo Osaka
+24,2027-03-06,Verdy,Yokohama F. Marinos
+24,2027-03-06,Machida,Shimizu S-Pulse
+24,2027-03-06,Kashima Antlers,Chiba
+24,2027-03-06,Cerezo Osaka,Sanfrecce Hiroshima
+24,2027-03-06,Vissel Kobe,Fagiano Okayama
+24,2027-03-06,Avispa Fukuoka,Kashiwa Reysol
+24,2027-03-06,V-Varen Nagasaki,Mito
+24,2027-03-06,Gamba Osaka,Nagoya Grampus
 25,2027-03-10,Nagoya Grampus,V-Varen Nagasaki
-26,2027-03-13,Vissel Kobe,Shimizu S-Pulse
-26,2027-03-13,Gamba Osaka,V-Varen Nagasaki
-26,2027-03-13,Kyoto,Kawasaki Frontale
-26,2027-03-13,Machida,Nagoya Grampus
+25,2027-03-10,Mito,Cerezo Osaka
+25,2027-03-10,Urawa Reds,FC Tokyo
+25,2027-03-10,Chiba,Verdy
+25,2027-03-10,Kashiwa Reysol,Kyoto
+25,2027-03-10,Machida,Kashima Antlers
+25,2027-03-10,Shimizu S-Pulse,Kawasaki Frontale
+25,2027-03-10,Vissel Kobe,Gamba Osaka
+25,2027-03-10,Fagiano Okayama,Yokohama F. Marinos
+25,2027-03-10,Sanfrecce Hiroshima,Avispa Fukuoka
+26,2027-03-13,Verdy,Mito
+26,2027-03-13,Kashima Antlers,Sanfrecce Hiroshima
+26,2027-03-13,Kashiwa Reysol,Fagiano Okayama
 26,2027-03-13,Yokohama F. Marinos,Avispa Fukuoka
 26,2027-03-13,FC Tokyo,Cerezo Osaka
-26,2027-03-13,Kashiwa Reysol,Fagiano Okayama
-26,2027-03-13,Kashima Antlers,Sanfrecce Hiroshima
-26,2027-03-13,Verdy,Mito
+26,2027-03-13,Kyoto,Kawasaki Frontale
+26,2027-03-13,Gamba Osaka,V-Varen Nagasaki
+26,2027-03-13,Vissel Kobe,Shimizu S-Pulse
+26,2027-03-13,Machida,Nagoya Grampus
 26,2027-03-14,Chiba,Urawa Reds
+27,2027-03-20,Kawasaki Frontale,FC Tokyo
 27,2027-03-20,Yokohama F. Marinos,Urawa Reds
 27,2027-03-20,Nagoya Grampus,Vissel Kobe
 27,2027-03-20,Kashiwa Reysol,Verdy
 27,2027-03-20,Machida,Mito
-27,2027-03-20,Kawasaki Frontale,FC Tokyo
 27,2027-03-20,Cerezo Osaka,Kyoto
 27,2027-03-20,Sanfrecce Hiroshima,Gamba Osaka
 27,2027-03-20,Avispa Fukuoka,Chiba
 27,2027-03-20,V-Varen Nagasaki,Fagiano Okayama
 27,2027-03-21,Shimizu S-Pulse,Kashima Antlers
-28,2027-04-03,Gamba Osaka,Kawasaki Frontale
-28,2027-04-03,Kyoto,V-Varen Nagasaki
-28,2027-04-03,Fagiano Okayama,Nagoya Grampus
-28,2027-04-03,Vissel Kobe,Sanfrecce Hiroshima
-28,2027-04-03,Verdy,Machida
-28,2027-04-03,Kashima Antlers,Yokohama F. Marinos
-28,2027-04-03,Kashiwa Reysol,Cerezo Osaka
 28,2027-04-03,Urawa Reds,Shimizu S-Pulse
-28,2027-04-03,Mito,Chiba
+28,2027-04-03,Kashiwa Reysol,Cerezo Osaka
 28,2027-04-03,FC Tokyo,Avispa Fukuoka
+28,2027-04-03,Mito,Chiba
+28,2027-04-03,Kashima Antlers,Yokohama F. Marinos
+28,2027-04-03,Gamba Osaka,Kawasaki Frontale
+28,2027-04-03,Vissel Kobe,Sanfrecce Hiroshima
+28,2027-04-03,Fagiano Okayama,Nagoya Grampus
+28,2027-04-03,Kyoto,V-Varen Nagasaki
+28,2027-04-03,Verdy,Machida
 29,2027-04-09,Cerezo Osaka,Avispa Fukuoka
 29,2027-04-10,Nagoya Grampus,Kashima Antlers
 29,2027-04-10,Urawa Reds,Kashiwa Reysol
@@ -219,76 +219,77 @@
 30,2027-04-17,Fagiano Okayama,Urawa Reds
 30,2027-04-17,Avispa Fukuoka,Machida
 30,2027-04-17,V-Varen Nagasaki,Vissel Kobe
-31,2027-04-24,Sanfrecce Hiroshima,Machida
-31,2027-04-24,V-Varen Nagasaki,Chiba
-31,2027-04-24,Vissel Kobe,Avispa Fukuoka
-31,2027-04-24,Verdy,Shimizu S-Pulse
-31,2027-04-24,Fagiano Okayama,Cerezo Osaka
-31,2027-04-24,Kashiwa Reysol,Gamba Osaka
-31,2027-04-24,Urawa Reds,Mito
-31,2027-04-24,Kashima Antlers,Kyoto
 31,2027-04-24,Nagoya Grampus,Kawasaki Frontale
 31,2027-04-24,FC Tokyo,Yokohama F. Marinos
-32,2027-04-29,Avispa Fukuoka,Verdy
-32,2027-04-29,Cerezo Osaka,V-Varen Nagasaki
-32,2027-04-29,Kyoto,Gamba Osaka
-32,2027-04-29,Shimizu S-Pulse,Fagiano Okayama
-32,2027-04-29,Yokohama F. Marinos,Nagoya Grampus
-32,2027-04-29,Kawasaki Frontale,Mito
-32,2027-04-29,Kashiwa Reysol,FC Tokyo
-32,2027-04-29,Chiba,Sanfrecce Hiroshima
-32,2027-04-29,Urawa Reds,Machida
+31,2027-04-24,Urawa Reds,Mito
+31,2027-04-24,Kashiwa Reysol,Gamba Osaka
+31,2027-04-24,Kashima Antlers,Kyoto
+31,2027-04-24,Verdy,Shimizu S-Pulse
+31,2027-04-24,Vissel Kobe,Avispa Fukuoka
+31,2027-04-24,V-Varen Nagasaki,Chiba
+31,2027-04-24,Sanfrecce Hiroshima,Machida
+31,2027-04-24,Fagiano Okayama,Cerezo Osaka
 32,2027-04-29,Kashima Antlers,Vissel Kobe
-33,2027-05-03,V-Varen Nagasaki,Yokohama F. Marinos
-33,2027-05-03,Sanfrecce Hiroshima,Urawa Reds
-33,2027-05-03,Fagiano Okayama,Kawasaki Frontale
-33,2027-05-03,Vissel Kobe,Kashiwa Reysol
-33,2027-05-03,Gamba Osaka,Kashima Antlers
-33,2027-05-03,Machida,Kyoto
-33,2027-05-03,Verdy,Cerezo Osaka
-33,2027-05-03,FC Tokyo,Shimizu S-Pulse
-33,2027-05-03,Mito,Avispa Fukuoka
+32,2027-04-29,Urawa Reds,Machida
+32,2027-04-29,Chiba,Sanfrecce Hiroshima
+32,2027-04-29,Kashiwa Reysol,FC Tokyo
+32,2027-04-29,Kawasaki Frontale,Mito
+32,2027-04-29,Yokohama F. Marinos,Nagoya Grampus
+32,2027-04-29,Shimizu S-Pulse,Fagiano Okayama
+32,2027-04-29,Kyoto,Gamba Osaka
+32,2027-04-29,Cerezo Osaka,V-Varen Nagasaki
+32,2027-04-29,Avispa Fukuoka,Verdy
 33,2027-05-03,Nagoya Grampus,Chiba
-34,2027-05-09,Avispa Fukuoka,Kyoto
-34,2027-05-09,Sanfrecce Hiroshima,V-Varen Nagasaki
-34,2027-05-09,Cerezo Osaka,Nagoya Grampus
-34,2027-05-09,Yokohama F. Marinos,Gamba Osaka
-34,2027-05-09,FC Tokyo,Verdy
-34,2027-05-09,Chiba,Shimizu S-Pulse
-34,2027-05-09,Urawa Reds,Vissel Kobe
-34,2027-05-09,Mito,Fagiano Okayama
-34,2027-05-09,Kashima Antlers,Kawasaki Frontale
+33,2027-05-03,Mito,Avispa Fukuoka
+33,2027-05-03,FC Tokyo,Shimizu S-Pulse
+33,2027-05-03,Verdy,Cerezo Osaka
+33,2027-05-03,Machida,Kyoto
+33,2027-05-03,Gamba Osaka,Kashima Antlers
+33,2027-05-03,Vissel Kobe,Kashiwa Reysol
+33,2027-05-03,Fagiano Okayama,Kawasaki Frontale
+33,2027-05-03,Sanfrecce Hiroshima,Urawa Reds
+33,2027-05-03,V-Varen Nagasaki,Yokohama F. Marinos
 34,2027-05-09,Kashiwa Reysol,Machida
-35,2027-05-15,Gamba Osaka,Mito
-35,2027-05-15,Fagiano Okayama,Chiba
+34,2027-05-09,Kashima Antlers,Kawasaki Frontale
+34,2027-05-09,Mito,Fagiano Okayama
+34,2027-05-09,Urawa Reds,Vissel Kobe
+34,2027-05-09,Chiba,Shimizu S-Pulse
+34,2027-05-09,Yokohama F. Marinos,Gamba Osaka
+34,2027-05-09,Cerezo Osaka,Nagoya Grampus
+34,2027-05-09,Sanfrecce Hiroshima,V-Varen Nagasaki
+34,2027-05-09,Avispa Fukuoka,Kyoto
+34,2027-05-09,FC Tokyo,Verdy
+35,2027-05-15,Kawasaki Frontale,Yokohama F. Marinos
+35,2027-05-15,Nagoya Grampus,Kashiwa Reysol
+35,2027-05-15,Machida,FC Tokyo
+35,2027-05-15,Shimizu S-Pulse,Cerezo Osaka
+35,2027-05-15,Urawa Reds,Avispa Fukuoka
 35,2027-05-15,Vissel Kobe,Verdy
 35,2027-05-15,V-Varen Nagasaki,Kashima Antlers
+35,2027-05-15,Fagiano Okayama,Chiba
+35,2027-05-15,Gamba Osaka,Mito
 35,2027-05-15,Kyoto,Sanfrecce Hiroshima
-35,2027-05-15,Urawa Reds,Avispa Fukuoka
-35,2027-05-15,Kawasaki Frontale,Yokohama F. Marinos
-35,2027-05-15,Machida,FC Tokyo
-35,2027-05-15,Nagoya Grampus,Kashiwa Reysol
-35,2027-05-15,Shimizu S-Pulse,Cerezo Osaka
-36,2027-05-22,Avispa Fukuoka,Kashima Antlers
-36,2027-05-22,Sanfrecce Hiroshima,Kashiwa Reysol
-36,2027-05-22,Fagiano Okayama,Machida
-36,2027-05-22,Yokohama F. Marinos,Shimizu S-Pulse
-36,2027-05-22,Kawasaki Frontale,Cerezo Osaka
-36,2027-05-22,FC Tokyo,Gamba Osaka
-36,2027-05-22,Chiba,Vissel Kobe
-36,2027-05-22,Urawa Reds,Kyoto
-36,2027-05-22,Mito,Nagoya Grampus
 36,2027-05-22,Verdy,V-Varen Nagasaki
-37,2027-05-29,Cerezo Osaka,Urawa Reds
-37,2027-05-29,Avispa Fukuoka,Kawasaki Frontale
+36,2027-05-22,Mito,Nagoya Grampus
+36,2027-05-22,Urawa Reds,Kyoto
+36,2027-05-22,Chiba,Vissel Kobe
+36,2027-05-22,FC Tokyo,Gamba Osaka
+36,2027-05-22,Yokohama F. Marinos,Shimizu S-Pulse
+36,2027-05-22,Fagiano Okayama,Machida
+36,2027-05-22,Sanfrecce Hiroshima,Kashiwa Reysol
+36,2027-05-22,Avispa Fukuoka,Kashima Antlers
+36,2027-05-22,Kawasaki Frontale,Cerezo Osaka
+37,2027-05-29,Yokohama F. Marinos,Chiba
+37,2027-05-29,Kashiwa Reysol,Kashima Antlers
+37,2027-05-29,FC Tokyo,Vissel Kobe
+37,2027-05-29,Kyoto,Nagoya Grampus
+37,2027-05-29,Verdy,Fagiano Okayama
 37,2027-05-29,Sanfrecce Hiroshima,Mito
 37,2027-05-29,V-Varen Nagasaki,Machida
+37,2027-05-29,Avispa Fukuoka,Kawasaki Frontale
+37,2027-05-29,Cerezo Osaka,Urawa Reds
 37,2027-05-29,Gamba Osaka,Shimizu S-Pulse
-37,2027-05-29,Verdy,Fagiano Okayama
-37,2027-05-29,Yokohama F. Marinos,Chiba
-37,2027-05-29,FC Tokyo,Vissel Kobe
-37,2027-05-29,Kashiwa Reysol,Kashima Antlers
-37,2027-05-29,Kyoto,Nagoya Grampus
+38,2027-06-06,Shimizu S-Pulse,V-Varen Nagasaki
 38,2027-06-06,Vissel Kobe,Kyoto
 38,2027-06-06,Nagoya Grampus,Verdy
 38,2027-06-06,Kashima Antlers,FC Tokyo
@@ -297,5 +298,4 @@
 38,2027-06-06,Chiba,Kashiwa Reysol
 38,2027-06-06,Machida,Cerezo Osaka
 38,2027-06-06,Kawasaki Frontale,Sanfrecce Hiroshima
-38,2027-06-06,Shimizu S-Pulse,V-Varen Nagasaki
 38,2027-06-06,Fagiano Okayama,Avispa Fukuoka
