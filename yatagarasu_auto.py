@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v3.1 Full-Auto (日程自動取得 ＋ シーズン優勝シミュレーター搭載)
+# Version: v3.2 Full-Auto (Round列自動生成 ＆ 代替試合自動判別版)
 # =========================================================
 import os
 import re
@@ -22,12 +22,11 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v3.1)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v3.2)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
 JPN_URL = "https://football-data.co.uk/new/JPN.csv"
-JLEAGUE_SECTION_URL = "https://www.jleague.jp/match/section/j1/{round_num}/"
 LINE_INVITE_URL = "https://lin.ee/TxOkioS"
 SEASON_START_YEAR = 2026
 N_SIMULATIONS = 5000
@@ -140,74 +139,74 @@ def fetch_latest_jpn():
 # --- 1B. Jリーグ公式サイトから最新日程＆公式節番号を自動取得 ---
 def fetch_latest_jleague_schedule():
     headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+    url_patterns = [
+        "https://www.jleague.jp/match/section/j1/{round_num}/",
+        f"https://www.jleague.jp/match/section/j1/{SEASON_START_YEAR}/{{round_num}}/",
+    ]
     rows = []
     empty_streak = 0
 
     for r_num in range(1, 39):
-        url = JLEAGUE_SECTION_URL.format(round_num=r_num)
-        try:
-            res = requests.get(url, headers=headers, timeout=15)
-            if res.status_code != 200:
-                empty_streak += 1
-                if empty_streak >= 4:
-                    break
+        found_in_round = 0
+        for pat in url_patterns:
+            if found_in_round > 0:
+                break
+            url = pat.format(round_num=r_num)
+            try:
+                res = requests.get(url, headers=headers, timeout=12)
+                if res.status_code != 200:
+                    continue
+
+                soup = BeautifulSoup(res.text, 'html.parser')
+                current_date_str = None
+
+                for elem in soup.find_all(['h4', 'h3', 'div', 'tr']):
+                    if elem.name in ['h4', 'h3', 'div']:
+                        classes = ' '.join(elem.get('class', []))
+                        if any(k in classes for k in ['leftTitle', 'matchDate', 'date']) or elem.name in ['h4', 'h3']:
+                            txt = unicodedata.normalize('NFKC', elem.get_text(" ", strip=True))
+                            m_full = re.search(r'(20\d{2})[年/](\d{1,2})[月/](\d{1,2})', txt)
+                            m_md = re.search(r'(\d{1,2})月(\d{1,2})日', txt)
+                            if m_full:
+                                current_date_str = f"{int(m_full.group(1)):04d}-{int(m_full.group(2)):02d}-{int(m_full.group(3)):02d}"
+                            elif m_md:
+                                mo, dy = int(m_md.group(1)), int(m_md.group(2))
+                                yr = SEASON_START_YEAR if mo >= 8 else (SEASON_START_YEAR + 1)
+                                current_date_str = f"{yr:04d}-{mo:02d}-{dy:02d}"
+
+                    elif elem.name == 'tr' and current_date_str:
+                        clubs = elem.find_all(class_=re.compile(r'clubName|teamName'))
+                        if len(clubs) >= 2:
+                            h_en = normalize_ja_team(clubs[0].get_text(strip=True))
+                            a_en = normalize_ja_team(clubs[1].get_text(strip=True))
+                            if h_en and a_en and h_en != a_en:
+                                rows.append({
+                                    'Round': r_num,
+                                    'Date': current_date_str,
+                                    'Home': h_en,
+                                    'Away': a_en
+                                })
+                                found_in_round += 1
+            except Exception:
                 continue
 
-            soup = BeautifulSoup(res.text, 'html.parser')
-            found_in_round = 0
-            current_date_str = None
-
-            for elem in soup.find_all(['h4', 'h3', 'div', 'tr']):
-                if elem.name in ['h4', 'h3', 'div']:
-                    classes = ' '.join(elem.get('class', []))
-                    if any(k in classes for k in ['leftTitle', 'matchDate', 'date']) or elem.name in ['h4', 'h3']:
-                        txt = unicodedata.normalize('NFKC', elem.get_text(" ", strip=True))
-                        m_full = re.search(r'(20\d{2})[年/](\d{1,2})[月/](\d{1,2})', txt)
-                        m_md = re.search(r'(\d{1,2})月(\d{1,2})日', txt)
-                        if m_full:
-                            current_date_str = f"{int(m_full.group(1)):04d}-{int(m_full.group(2)):02d}-{int(m_full.group(3)):02d}"
-                        elif m_md:
-                            mo, dy = int(m_md.group(1)), int(m_md.group(2))
-                            yr = SEASON_START_YEAR if mo >= 8 else (SEASON_START_YEAR + 1)
-                            current_date_str = f"{yr:04d}-{mo:02d}-{dy:02d}"
-
-                elif elem.name == 'tr' and current_date_str:
-                    clubs = elem.find_all(class_=re.compile(r'clubName|teamName'))
-                    if len(clubs) >= 2:
-                        h_en = normalize_ja_team(clubs[0].get_text(strip=True))
-                        a_en = normalize_ja_team(clubs[1].get_text(strip=True))
-                        if h_en and a_en and h_en != a_en:
-                            rows.append({
-                                'Round': r_num,
-                                'Date': current_date_str,
-                                'Home': h_en,
-                                'Away': a_en
-                            })
-                            found_in_round += 1
-
-            if found_in_round == 0:
-                empty_streak += 1
-                if empty_streak >= 5:
-                    break
-            else:
-                empty_streak = 0
-            time.sleep(0.15)
-        except Exception:
+        if found_in_round == 0:
             empty_streak += 1
-            if empty_streak >= 4:
+            if empty_streak >= 5:
                 break
+        else:
+            empty_streak = 0
+        time.sleep(0.1)
 
     if len(rows) >= 20:
         df_new_sched = pd.DataFrame(rows).drop_duplicates(subset=['Round', 'Home', 'Away'])
         df_new_sched.to_csv('J1_Schedule_2026_27.csv', index=False, encoding='utf-8-sig')
-        print(f"📅 Jリーグ公式日程から最新スケジュール（全{len(df_new_sched)}試合・節番号付き）を自動更新しました！")
+        print(f"📅 Jリーグ公式日程から最新スケジュール（全{len(df_new_sched)}試合・公式Round列付き）を取得しました！")
         return True
-    else:
-        print("ℹ️ 保存済みの『J1_Schedule_2026_27.csv』を使用します。")
-        return False
+    return False
 
 fetch_latest_jpn()
-fetch_latest_jleague_schedule()
+fetched_from_web = fetch_latest_jleague_schedule()
 
 def load_csv_safe(filename, required=True):
     if not os.path.exists(filename):
@@ -228,26 +227,79 @@ df_hist_xg = clean_and_unify_teams(load_csv_safe('years.xG.csv', required=False)
 if df_master.empty or df_schedule.empty:
     raise SystemExit("必須ファイル（JPN.csv または J1_Schedule_2026_27.csv）がありません。")
 
-# --- 2. データの前処理 ＆ 節番号の割り当て ---
+# --- 2. データの前処理 ＆ Round列の自動生成（代替試合・変則開催対応） ---
 df_master['Date_parsed'] = robust_date_parse(df_master['Date'])
 df_schedule['Date_parsed'] = robust_date_parse(df_schedule['Date'])
 
 df_train = df_master.dropna(subset=['Date_parsed', 'HG', 'AG', 'Home', 'Away']).sort_values('Date_parsed').copy()
 df_sched_valid = df_schedule.dropna(subset=['Date_parsed', 'Home', 'Away']).sort_values('Date_parsed').copy()
 
-round_col = next((c for c in df_sched_valid.columns if str(c).strip().lower() in ['round', '節', 'sec', 'matchday']), None)
-if round_col:
-    extracted = df_sched_valid[round_col].astype(str).str.extract(r'(\d+)')[0]
-    df_sched_valid['Round_Num'] = pd.to_numeric(extracted, errors='coerce')
+if fetched_from_web and 'Round' in df_sched_valid.columns:
+    df_sched_valid['Round_Num'] = pd.to_numeric(df_sched_valid['Round'], errors='coerce').astype(int)
+else:
+    # 過去結果(JPN.csv)＋未来日程を結合し、試合数と不足節から全試合のRoundを自動逆算
+    season_cutoff = pd.Timestamp(f"{SEASON_START_YEAR}-07-15")
+    df_past_s = df_train[df_train['Date_parsed'] >= season_cutoff][['Date_parsed', 'Home', 'Away']].copy()
+    df_past_s['Home'] = df_past_s['Home'].astype(str)
+    df_past_s['Away'] = df_past_s['Away'].astype(str)
 
-if not round_col or df_sched_valid['Round_Num'].isna().any():
-    df_sched_valid['gap'] = df_sched_valid['Date_parsed'].diff().dt.days.fillna(0)
-    raw_round = (df_sched_valid['gap'] >= 3).cumsum() + 1
-    closest_idx = (df_sched_valid['Date_parsed'] - pd.to_datetime("2026-12-12")).abs().idxmin()
-    offset = 19 - int(raw_round.loc[closest_idx])
-    df_sched_valid['Round_Num'] = raw_round + offset
+    df_fut_s = df_sched_valid[['Date_parsed', 'Home', 'Away']].copy()
+    df_fut_s['Home'] = df_fut_s['Home'].astype(str)
+    df_fut_s['Away'] = df_fut_s['Away'].astype(str)
 
-df_sched_valid['Round_Num'] = df_sched_valid['Round_Num'].astype(int)
+    df_timeline = pd.concat([df_past_s, df_fut_s], ignore_index=True)
+    df_timeline = df_timeline.drop_duplicates(subset=['Home', 'Away'], keep='first').sort_values('Date_parsed').reset_index(drop=True)
+
+    df_timeline['gap'] = df_timeline['Date_parsed'].diff().dt.days.fillna(0)
+    df_timeline['block_id'] = (df_timeline['gap'] >= 3).cumsum()
+
+    block_stats = df_timeline.groupby('block_id').agg(
+        start_date=('Date_parsed', 'min'),
+        count=('Home', 'count')
+    ).reset_index()
+
+    # 5試合以上ある開催を「通常節」として連番付与（2026-12-12を第19節基準に設定）
+    reg_blocks = block_stats[block_stats['count'] >= 5].copy().reset_index(drop=True)
+    anchor_dt = pd.to_datetime("2026-12-12")
+    anchor_pos = (reg_blocks['start_date'] - anchor_dt).abs().idxmin()
+    reg_blocks['assigned_round'] = 19 + (reg_blocks.index - anchor_pos)
+
+    block_to_round = dict(zip(reg_blocks['block_id'], reg_blocks['assigned_round']))
+    round_match_counts = dict(zip(reg_blocks['assigned_round'], reg_blocks['count']))
+
+    # 5試合未満の代替・変則開催は、過去の「10試合未満の節（未消化枠がある節）」へ自動割り当て
+    irr_blocks = block_stats[block_stats['count'] < 5].copy()
+    for _, ib in irr_blocks.iterrows():
+        bid = ib['block_id']
+        icnt = ib['count']
+        prior_regs = reg_blocks[reg_blocks['block_id'] < bid]
+        matched_r = None
+        for r_cand in prior_regs['assigned_round']:
+            if round_match_counts.get(r_cand, 10) + icnt <= 10:
+                matched_r = int(r_cand)
+                round_match_counts[matched_r] = round_match_counts.get(matched_r, 0) + icnt
+                break
+        if matched_r is None and not prior_regs.empty:
+            matched_r = int(prior_regs['assigned_round'].iloc[-1])
+        elif matched_r is None:
+            matched_r = 1
+        block_to_round[bid] = matched_r
+
+    df_timeline['Auto_Round'] = df_timeline['block_id'].map(block_to_round).astype(int)
+    pair_to_round = dict(zip(df_timeline['Home'] + "_" + df_timeline['Away'], df_timeline['Auto_Round']))
+
+    sched_pairs_series = df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
+    df_sched_valid['Round_Num'] = sched_pairs_series.map(pair_to_round).fillna(19).astype(int)
+
+    # Round列を自動でCSVに書き込んで保存（次回以降も手間いらず）
+    df_save_sched = pd.DataFrame({
+        'Round': df_sched_valid['Round_Num'],
+        'Date': df_sched_valid['Date_parsed'].dt.strftime('%Y-%m-%d'),
+        'Home': df_sched_valid['Home'].astype(str),
+        'Away': df_sched_valid['Away'].astype(str)
+    })
+    df_save_sched.to_csv('J1_Schedule_2026_27.csv', index=False, encoding='utf-8-sig')
+    print("✨ 全試合の節番号を自動計算し、『J1_Schedule_2026_27.csv』にRound列を自動保存しました！")
 
 # 長期xG辞書
 hist_xg_dict = {}
@@ -466,7 +518,7 @@ for r_num, st in round_eval_stats.items():
             df_acc.to_csv(acc_file, index=False, encoding='utf-8-sig')
             print(f"🎯 {r_label}の勝敗正答率（{rate}% / {st['completed']}試合消化）を記録・更新しました。")
 
-# --- 7. 次回開催ウィンドウ（変則開催・代替1試合にも対応）の抽出 ---
+# --- 7. 次回開催ウィンドウ（変則開催・代替試合にも対応）の抽出 ---
 upcoming_sched = df_sched_valid[df_sched_valid['Date_parsed'] >= today_jst].copy()
 if upcoming_sched.empty:
     upcoming_sched = df_sched_valid.tail(10).copy()
@@ -589,7 +641,7 @@ def generate_prediction_images(title_str, preds):
 
 generate_prediction_images(round_title_str, round_predictions)
 
-# --- 9. 開催初日朝8時の自動検知 ＆ 未配信試合のみLINE自動送信 ---
+# --- 9. 開催初日朝7時台の自動検知 ＆ 未配信試合のみLINE自動送信 ---
 is_delivery_window = first_match_date <= today_jst <= last_match_date
 unsent_predictions = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
 
@@ -683,7 +735,6 @@ for _, row in df_season_played.iterrows():
     elif hg < ag: curr_pts[ai] += 3
     else: curr_pts[hi] += 1; curr_pts[ai] += 1
 
-# 日程変更があっても正確に未消化試合を抽出するため、シーズン内の対戦カード（Home_Away）で照合
 played_pairs = set(df_season_played['Home'] + "_" + df_season_played['Away'])
 sched_pairs = df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
 rem_matches = df_sched_valid[~sched_pairs.isin(played_pairs)].copy()
