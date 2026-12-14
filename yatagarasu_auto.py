@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v4.0 Full-Auto (動的Eloレーティング ＋ 引き分けブースト継続 ＋ 自信度S/A/B搭載)
+# Version: v4.1 Full-Auto (ELOパワーランキング公開対応版)
 # =========================================================
 import os
 import re
@@ -22,7 +22,7 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.0)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.1)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -319,7 +319,8 @@ league_avg_ag = df_train['AG'].mean() if df_train['AG'].mean() > 0 else 1.15
 league_avg_goals = (league_avg_hg + league_avg_ag) / 2
 
 elo_ratings = {}
-team_recent_history = {}  # team -> list of (gf, ga, pts, is_home)
+elo_last_diff = {}
+team_recent_history = {}
 prev_match_date = None
 
 feature_rows = []
@@ -330,7 +331,6 @@ for idx, row in df_train.iterrows():
     hg = float(row['HG'])
     ag = float(row['AG'])
 
-    # オフシーズン（30日以上間隔）でEloを平均へ緩やかに回帰
     if prev_match_date is not None and (dt - prev_match_date).days >= 30:
         for t in elo_ratings:
             elo_ratings[t] = 0.78 * elo_ratings[t] + 0.22 * 1500.0
@@ -370,15 +370,18 @@ for idx, row in df_train.iterrows():
         'Rest_Diff': h_rest - a_rest
     })
 
-    # 試合結果に基づきEloレーティングと履歴を更新
     exp_h = 1.0 / (1.0 + 10.0 ** ((a_elo - (h_elo + 55.0)) / 400.0))
     act_h = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
     goal_diff = abs(hg - ag)
     mov_mult = np.log(goal_diff + 1.0) * 0.7 + 1.0
     k_factor = 24.0 * mov_mult
 
-    elo_ratings[h] = h_elo + k_factor * (act_h - exp_h)
-    elo_ratings[a] = a_elo + k_factor * ((1.0 - act_h) - (1.0 - exp_h))
+    new_h_elo = h_elo + k_factor * (act_h - exp_h)
+    new_a_elo = a_elo + k_factor * ((1.0 - act_h) - (1.0 - exp_h))
+    elo_last_diff[h] = new_h_elo - h_elo
+    elo_last_diff[a] = new_a_elo - a_elo
+    elo_ratings[h] = new_h_elo
+    elo_ratings[a] = new_a_elo
 
     h_pts = 3.0 if hg > ag else (1.0 if hg == ag else 0.0)
     a_pts = 3.0 if ag > hg else (1.0 if hg == ag else 0.0)
@@ -422,7 +425,7 @@ params = {
 model_home = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['HG'], sample_weight=df_train['Weight'])
 model_away = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['AG'], sample_weight=df_train['Weight'])
 
-# --- 4. 予測エンジン（v4.0：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
+# --- 4. 予測エンジン（v4.1：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
 def compute_score_and_outcome_probs(lambda_home, lambda_away):
     closeness = max(0.0, 1.0 - (abs(lambda_home - lambda_away) / 0.34))
     low_score_factor = 1.15 if (lambda_home + lambda_away) <= 2.35 else (1.05 if (lambda_home + lambda_away) <= 2.75 else 1.00)
@@ -443,7 +446,6 @@ def compute_score_and_outcome_probs(lambda_home, lambda_away):
             elif hg == 1 and ag == 0: prob *= max(0, 1 + lambda_away * rho)
             elif hg == 1 and ag == 1: prob *= max(0, 1 - rho)
 
-            # 引き分け水増し（接戦・ロースコア時に引き分けが勝敗上位に来るよう継続適用）
             if hg == ag and closeness > 0:
                 prob *= (1.0 + (0.76 * closeness * low_score_factor)) if hg <= 2 else (1.0 + 0.38 * closeness)
 
@@ -512,14 +514,12 @@ def predict_match_full(home_team, away_team, match_date):
     except Exception:
         lambda_home, lambda_away = 1.35, 1.15
 
-    # Elo差による最終的な期待得点の微調整（過度な掛け算を排したクリーン補正）
     elo_edge = np.clip((h_elo - a_elo) / 800.0, -0.22, 0.22)
     lambda_home = max(0.15, lambda_home * (1.0 + elo_edge * 0.5))
     lambda_away = max(0.15, lambda_away * (1.0 - elo_edge * 0.5))
 
     win_p, draw_p, lose_p, score_probs, probs_arr = compute_score_and_outcome_probs(lambda_home, lambda_away)
 
-    # AI自信度ランク（S / A / B）の算出
     sorted_outcomes = sorted([win_p, draw_p, lose_p], reverse=True)
     top_p = sorted_outcomes[0]
     margin = sorted_outcomes[0] - sorted_outcomes[1]
@@ -729,7 +729,6 @@ if is_delivery_window and unsent_predictions:
     print(f"🚀 {unsent_title}（未配信 {len(unsent_predictions)}試合）の配信タイミングを検知しました！LINEへ送信します...")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
-        # 1通目：勝率予想（自信度ランク付き）
         msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
         for p in unsent_predictions:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
@@ -740,7 +739,6 @@ if is_delivery_window and unsent_predictions:
         msg1_lines.append("※[S][A]はAI厳選の勝負カード")
         msg1_text = "\n".join(msg1_lines)
 
-        # 2通目：スコア予想
         msg2_lines = ["【スコア予想】"]
         for p in unsent_predictions:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
@@ -838,11 +836,16 @@ ranks = np.empty_like(order)
 ranks[np.arange(N_SIMULATIONS)[:, None], order] = np.arange(1, n_teams + 1)
 
 sim_rows = []
+elo_rows = []
 for i, team in enumerate(all_teams):
     tr = ranks[:, i]
     exp_p = float(np.mean(sim_pts[:, i]))
+    e_val = float(elo_ratings.get(team, 1500.0))
+    e_diff = float(elo_last_diff.get(team, 0.0))
+    ja_name = en_to_ja.get(team, team)
+
     sim_rows.append({
-        'team': en_to_ja.get(team, team),
+        'team': ja_name,
         'played': int(curr_played[i]),
         'curr_pts': int(curr_pts[i]),
         'add_pts': round(exp_p - curr_pts[i], 1),
@@ -853,9 +856,22 @@ for i, team in enumerate(all_teams):
         'relegation': round(float(np.mean(tr >= 18) * 100), 1)
     })
 
+    elo_rows.append({
+        'team': ja_name,
+        'elo': round(e_val),
+        'elo_raw': e_val,
+        'diff': round(e_diff, 1),
+        'played': int(curr_played[i]),
+        'curr_pts': int(curr_pts[i])
+    })
+
 df_sim = pd.DataFrame(sim_rows).sort_values(['exp_rank', 'exp_pts'], ascending=[True, False]).reset_index(drop=True)
 df_sim['rank'] = df_sim.index + 1
-print(f"🏆 シーズン優勝シミュレーター（残り{len(rem_matches)}試合 × {N_SIMULATIONS}回）の計算が完了しました。")
+
+df_elo_rank = pd.DataFrame(elo_rows).sort_values('elo_raw', ascending=False).reset_index(drop=True)
+df_elo_rank['rank'] = df_elo_rank.index + 1
+
+print(f"🏆 シーズン優勝シミュレーター ＆ ELOパワーランキングの計算が完了しました。")
 
 # --- 11. 状態保存 ＆ Googleサイト自動更新用JSONの出力 ---
 with open(state_file, 'w', encoding='utf-8') as f:
@@ -879,6 +895,7 @@ site_data = {
         }
         for p in round_predictions
     ],
+    'elo_ranking': df_elo_rank[['rank', 'team', 'elo', 'diff', 'played', 'curr_pts']].to_dict(orient='records'),
     'simulation': df_sim[['rank', 'team', 'played', 'curr_pts', 'add_pts', 'exp_pts', 'win_title', 'top3', 'relegation']].to_dict(orient='records'),
     'accuracy': {
         'average': avg_acc,
