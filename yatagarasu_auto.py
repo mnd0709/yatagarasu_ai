@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v4.1 Full-Auto (ELOパワーランキング公開対応版)
+# Version: v4.2 Full-Auto (LINE自信度非表示・シンプル配信版)
 # =========================================================
 import os
 import re
@@ -22,7 +22,7 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.1)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.2)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -425,7 +425,7 @@ params = {
 model_home = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['HG'], sample_weight=df_train['Weight'])
 model_away = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['AG'], sample_weight=df_train['Weight'])
 
-# --- 4. 予測エンジン（v4.1：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
+# --- 4. 予測エンジン（v4.2：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
 def compute_score_and_outcome_probs(lambda_home, lambda_away):
     closeness = max(0.0, 1.0 - (abs(lambda_home - lambda_away) / 0.34))
     low_score_factor = 1.15 if (lambda_home + lambda_away) <= 2.35 else (1.05 if (lambda_home + lambda_away) <= 2.75 else 1.00)
@@ -719,7 +719,7 @@ def generate_prediction_images(title_str, preds):
 
 generate_prediction_images(round_title_str, round_predictions)
 
-# --- 9. 開催初日朝7時台の自動検知 ＆ 未配信試合のみLINE自動送信 ---
+# --- 9. 開催初日朝7時台の自動検知 ＆ 未配信試合のみLINE自動送信（自信度表記なし） ---
 is_delivery_window = first_match_date <= today_jst <= last_match_date
 unsent_predictions = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
 
@@ -729,16 +729,17 @@ if is_delivery_window and unsent_predictions:
     print(f"🚀 {unsent_title}（未配信 {len(unsent_predictions)}試合）の配信タイミングを検知しました！LINEへ送信します...")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
+        # 1通目：勝率予想（シンプル表記）
         msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
         for p in unsent_predictions:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
-            msg1_lines.append(f"{prefix}{p['match']} [{p['conf']}]\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
+            msg1_lines.append(f"{prefix}{p['match']}\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
         msg1_lines.append("\nH:ホーム側勝利の予想確率")
         msg1_lines.append("D:引き分けの予想確率")
         msg1_lines.append("A:アウェイ側勝利の予想確率")
-        msg1_lines.append("※[S][A]はAI厳選の勝負カード")
         msg1_text = "\n".join(msg1_lines)
 
+        # 2通目：スコア予想
         msg2_lines = ["【スコア予想】"]
         for p in unsent_predictions:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
