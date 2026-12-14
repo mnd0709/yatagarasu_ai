@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v3.2 Full-Auto (Round列自動生成 ＆ 代替試合自動判別版)
+# Version: v4.0 Full-Auto (動的Eloレーティング ＋ 引き分けブースト継続 ＋ 自信度S/A/B搭載)
 # =========================================================
 import os
 import re
@@ -22,7 +22,7 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v3.2)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.0)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -220,24 +220,21 @@ def load_csv_safe(filename, required=True):
 
 df_master = clean_and_unify_teams(load_csv_safe('JPN.csv'), ['Home', 'Away'])
 df_schedule = clean_and_unify_teams(load_csv_safe('J1_Schedule_2026_27.csv'), ['Home', 'Away'])
-df_form = clean_and_unify_teams(load_csv_safe('J1scores.csv', required=False), ['Team'])
-df_xg = clean_and_unify_teams(load_csv_safe('J1_xG_Data.csv', required=False), ['Team'])
 df_hist_xg = clean_and_unify_teams(load_csv_safe('years.xG.csv', required=False), ['Team'])
 
 if df_master.empty or df_schedule.empty:
     raise SystemExit("必須ファイル（JPN.csv または J1_Schedule_2026_27.csv）がありません。")
 
-# --- 2. データの前処理 ＆ Round列の自動生成（代替試合・変則開催対応） ---
+# --- 2. データの前処理 ＆ Round列の維持・自動補完 ---
 df_master['Date_parsed'] = robust_date_parse(df_master['Date'])
 df_schedule['Date_parsed'] = robust_date_parse(df_schedule['Date'])
 
-df_train = df_master.dropna(subset=['Date_parsed', 'HG', 'AG', 'Home', 'Away']).sort_values('Date_parsed').copy()
-df_sched_valid = df_schedule.dropna(subset=['Date_parsed', 'Home', 'Away']).sort_values('Date_parsed').copy()
+df_train = df_master.dropna(subset=['Date_parsed', 'HG', 'AG', 'Home', 'Away']).sort_values('Date_parsed').reset_index(drop=True)
+df_sched_valid = df_schedule.dropna(subset=['Date_parsed', 'Home', 'Away']).sort_values('Date_parsed').reset_index(drop=True)
 
-if fetched_from_web and 'Round' in df_sched_valid.columns:
+if 'Round' in df_sched_valid.columns and not pd.to_numeric(df_sched_valid['Round'], errors='coerce').isna().any():
     df_sched_valid['Round_Num'] = pd.to_numeric(df_sched_valid['Round'], errors='coerce').astype(int)
 else:
-    # 過去結果(JPN.csv)＋未来日程を結合し、試合数と不足節から全試合のRoundを自動逆算
     season_cutoff = pd.Timestamp(f"{SEASON_START_YEAR}-07-15")
     df_past_s = df_train[df_train['Date_parsed'] >= season_cutoff][['Date_parsed', 'Home', 'Away']].copy()
     df_past_s['Home'] = df_past_s['Home'].astype(str)
@@ -258,7 +255,6 @@ else:
         count=('Home', 'count')
     ).reset_index()
 
-    # 5試合以上ある開催を「通常節」として連番付与（2026-12-12を第19節基準に設定）
     reg_blocks = block_stats[block_stats['count'] >= 5].copy().reset_index(drop=True)
     anchor_dt = pd.to_datetime("2026-12-12")
     anchor_pos = (reg_blocks['start_date'] - anchor_dt).abs().idxmin()
@@ -267,7 +263,6 @@ else:
     block_to_round = dict(zip(reg_blocks['block_id'], reg_blocks['assigned_round']))
     round_match_counts = dict(zip(reg_blocks['assigned_round'], reg_blocks['count']))
 
-    # 5試合未満の代替・変則開催は、過去の「10試合未満の節（未消化枠がある節）」へ自動割り当て
     irr_blocks = block_stats[block_stats['count'] < 5].copy()
     for _, ib in irr_blocks.iterrows():
         bid = ib['block_id']
@@ -291,7 +286,6 @@ else:
     sched_pairs_series = df_sched_valid['Home'].astype(str) + "_" + df_sched_valid['Away'].astype(str)
     df_sched_valid['Round_Num'] = sched_pairs_series.map(pair_to_round).fillna(19).astype(int)
 
-    # Round列を自動でCSVに書き込んで保存（次回以降も手間いらず）
     df_save_sched = pd.DataFrame({
         'Round': df_sched_valid['Round_Num'],
         'Date': df_sched_valid['Date_parsed'].dt.strftime('%Y-%m-%d'),
@@ -299,7 +293,7 @@ else:
         'Away': df_sched_valid['Away'].astype(str)
     })
     df_save_sched.to_csv('J1_Schedule_2026_27.csv', index=False, encoding='utf-8-sig')
-    print("✨ 全試合の節番号を自動計算し、『J1_Schedule_2026_27.csv』にRound列を自動保存しました！")
+    print("✨ 全試合の節番号を自動計算し、『J1_Schedule_2026_27.csv』にRound列を保存しました！")
 
 # 長期xG辞書
 hist_xg_dict = {}
@@ -317,111 +311,123 @@ df_team_dates = pd.concat([
 df_team_dates['Prev_Date'] = df_team_dates.groupby('Team')['Date_parsed'].shift(1)
 df_team_dates['Rest_Days'] = (df_team_dates['Date_parsed'] - df_team_dates['Prev_Date']).dt.days.fillna(7).clip(upper=30)
 
-# --- 3. LightGBM 学習 ---
-latest_date = df_train['Date_parsed'].max()
-df_train['Days_Ago'] = (latest_date - df_train['Date_parsed']).dt.days
-df_train['Weight'] = np.exp(-0.0035 * df_train['Days_Ago'])
-df_train['Home_Hist_xG'] = df_train['Home'].map(hist_xg_dict).fillna(1.3)
-df_train['Away_Hist_xG'] = df_train['Away'].map(hist_xg_dict).fillna(1.3)
+rest_lookup = dict(zip(zip(df_team_dates['Team'], df_team_dates['Date_parsed']), df_team_dates['Rest_Days']))
 
-df_train = pd.merge(df_train, df_team_dates[['Date_parsed', 'Team', 'Rest_Days']],
-                    left_on=['Date_parsed', 'Home'], right_on=['Date_parsed', 'Team'], how='left').rename(columns={'Rest_Days': 'Home_Rest'}).drop(columns=['Team'])
-df_train = pd.merge(df_train, df_team_dates[['Date_parsed', 'Team', 'Rest_Days']],
-                    left_on=['Date_parsed', 'Away'], right_on=['Date_parsed', 'Team'], how='left').rename(columns={'Rest_Days': 'Away_Rest'}).drop(columns=['Team'])
-df_train['Home_Rest'] = df_train['Home_Rest'].fillna(7)
-df_train['Away_Rest'] = df_train['Away_Rest'].fillna(7)
-
+# --- 3. 時系列特徴量エンジニアリング（動的Eloレーティング ＋ リークなし直近成績） ---
 league_avg_hg = df_train['HG'].mean() if df_train['HG'].mean() > 0 else 1.35
 league_avg_ag = df_train['AG'].mean() if df_train['AG'].mean() > 0 else 1.15
 league_avg_goals = (league_avg_hg + league_avg_ag) / 2
 
-home_stats = df_train[['Date_parsed', 'Home', 'HG', 'AG']].rename(columns={'Home': 'Team', 'HG': 'GF', 'AG': 'GA'})
-away_stats = df_train[['Date_parsed', 'Away', 'AG', 'HG']].rename(columns={'Away': 'Team', 'AG': 'GF', 'HG': 'GA'})
-all_team_stats = pd.concat([home_stats, away_stats]).sort_values(['Team', 'Date_parsed'])
+elo_ratings = {}
+team_recent_history = {}  # team -> list of (gf, ga, pts, is_home)
+prev_match_date = None
 
-recent_5 = all_team_stats.groupby('Team').tail(5)
-agg_all = recent_5.groupby('Team').agg(cnt=('GF', 'count'), sum_gf=('GF', 'sum'), sum_ga=('GA', 'sum'))
-recent_gf_dict = ((agg_all['sum_gf'] + np.maximum(0, 5 - agg_all['cnt']) * league_avg_goals) / np.maximum(5, agg_all['cnt'])).to_dict()
-recent_ga_dict = ((agg_all['sum_ga'] + np.maximum(0, 5 - agg_all['cnt']) * league_avg_goals) / np.maximum(5, agg_all['cnt'])).to_dict()
+feature_rows = []
+for idx, row in df_train.iterrows():
+    h = str(row['Home'])
+    a = str(row['Away'])
+    dt = row['Date_parsed']
+    hg = float(row['HG'])
+    ag = float(row['AG'])
 
-recent_h4 = df_train.groupby('Home').tail(4)
-agg_h = recent_h4.groupby('Home').agg(cnt=('HG', 'count'), sum_gf=('HG', 'sum'), sum_ga=('AG', 'sum'))
-home_gf_dict = ((agg_h['sum_gf'] + np.maximum(0, 4 - agg_h['cnt']) * league_avg_hg) / np.maximum(4, agg_h['cnt'])).to_dict()
-home_ga_dict = ((agg_h['sum_ga'] + np.maximum(0, 4 - agg_h['cnt']) * league_avg_ag) / np.maximum(4, agg_h['cnt'])).to_dict()
+    # オフシーズン（30日以上間隔）でEloを平均へ緩やかに回帰
+    if prev_match_date is not None and (dt - prev_match_date).days >= 30:
+        for t in elo_ratings:
+            elo_ratings[t] = 0.78 * elo_ratings[t] + 0.22 * 1500.0
+    prev_match_date = dt
 
-recent_a4 = df_train.groupby('Away').tail(4)
-agg_a = recent_a4.groupby('Away').agg(cnt=('AG', 'count'), sum_gf=('AG', 'sum'), sum_ga=('HG', 'sum'))
-away_gf_dict = ((agg_a['sum_gf'] + np.maximum(0, 4 - agg_a['cnt']) * league_avg_ag) / np.maximum(4, agg_a['cnt'])).to_dict()
-away_ga_dict = ((agg_a['sum_ga'] + np.maximum(0, 4 - agg_a['cnt']) * league_avg_hg) / np.maximum(4, agg_a['cnt'])).to_dict()
+    h_elo = elo_ratings.get(h, 1500.0)
+    a_elo = elo_ratings.get(a, 1500.0)
 
-form_data = {}
-if not df_form.empty and 'Score' in df_form.columns:
-    form_data = dict(zip(df_form['Team'], df_form['Score'].fillna(0)))
-else:
-    for team, grp in recent_5.groupby('Team'):
-        pts = np.where(grp['GF'] > grp['GA'], 3, np.where(grp['GF'] == grp['GA'], 1, 0)).mean()
-        gd = (grp['GF'] - grp['GA']).mean()
-        form_data[team] = np.clip(((pts - 1.35) / 1.65) * 0.7 + (gd / 2.5) * 0.3, -1.0, 1.0)
+    h_hist = team_recent_history.get(h, [])[-5:]
+    a_hist = team_recent_history.get(a, [])[-5:]
 
-xg_diff_data = {}
-if not df_xg.empty and 'Diff' in df_xg.columns:
-    xg_diff_data = dict(zip(df_xg['Team'], df_xg['Diff'].fillna(0)))
-else:
-    for team, grp in recent_5.groupby('Team'):
-        hist_exp = hist_xg_dict.get(team, league_avg_goals)
-        actual_gf = grp['GF'].mean()
-        xg_diff_data[team] = np.clip((actual_gf - hist_exp) * 0.5, -0.8, 0.8)
+    h_gf5 = np.mean([x[0] for x in h_hist]) if h_hist else league_avg_hg
+    h_ga5 = np.mean([x[1] for x in h_hist]) if h_hist else league_avg_ag
+    h_pts5 = np.mean([x[2] for x in h_hist]) if h_hist else 1.35
 
-df_train['Home'] = df_train['Home'].astype('category')
-df_train['Away'] = df_train['Away'].astype('category')
-X_train = df_train[['Home', 'Away', 'Home_Hist_xG', 'Away_Hist_xG', 'Home_Rest', 'Away_Rest']]
-params = {'objective': 'poisson', 'learning_rate': 0.05, 'num_leaves': 15, 'verbose': -1, 'random_state': 42}
+    a_gf5 = np.mean([x[0] for x in a_hist]) if a_hist else league_avg_ag
+    a_ga5 = np.mean([x[1] for x in a_hist]) if a_hist else league_avg_hg
+    a_pts5 = np.mean([x[2] for x in a_hist]) if a_hist else 1.35
 
-model_home = lgb.LGBMRegressor(**params).fit(X_train, df_train['HG'], sample_weight=df_train['Weight'])
-model_away = lgb.LGBMRegressor(**params).fit(X_train, df_train['AG'], sample_weight=df_train['Weight'])
+    h_rest = rest_lookup.get((h, dt), 7.0)
+    a_rest = rest_lookup.get((a, dt), 7.0)
 
-# --- 4. 予測エンジン（v1.5.1） ---
-def predict_match_full(home_team, away_team, match_date):
-    h_hist_xg = hist_xg_dict.get(home_team, 1.3)
-    a_hist_xg = hist_xg_dict.get(away_team, 1.3)
-
-    try: h_rest = df_team_dates[(df_team_dates['Team'] == home_team) & (df_team_dates['Date_parsed'] == match_date)]['Rest_Days'].values[0]
-    except: h_rest = 7
-    try: a_rest = df_team_dates[(df_team_dates['Team'] == away_team) & (df_team_dates['Date_parsed'] == match_date)]['Rest_Days'].values[0]
-    except: a_rest = 7
-
-    X_pred = pd.DataFrame({
-        'Home': [home_team], 'Away': [away_team],
-        'Home_Hist_xG': [h_hist_xg], 'Away_Hist_xG': [a_hist_xg],
-        'Home_Rest': [h_rest], 'Away_Rest': [a_rest]
+    feature_rows.append({
+        'Home_Elo': h_elo,
+        'Away_Elo': a_elo,
+        'Elo_Diff': h_elo - a_elo,
+        'Home_Hist_xG': hist_xg_dict.get(h, 1.3),
+        'Away_Hist_xG': hist_xg_dict.get(a, 1.3),
+        'Home_GF5': h_gf5,
+        'Home_GA5': h_ga5,
+        'Home_Pts5': h_pts5,
+        'Away_GF5': a_gf5,
+        'Away_GA5': a_ga5,
+        'Away_Pts5': a_pts5,
+        'Home_Rest': h_rest,
+        'Away_Rest': a_rest,
+        'Rest_Diff': h_rest - a_rest
     })
-    X_pred['Home'] = X_pred['Home'].astype(df_train['Home'].dtype)
-    X_pred['Away'] = X_pred['Away'].astype(df_train['Away'].dtype)
 
-    try:
-        lambda_home = model_home.predict(X_pred)[0]
-        lambda_away = model_away.predict(X_pred)[0]
-    except:
-        lambda_home, lambda_away = 1.3, 1.1
+    # 試合結果に基づきEloレーティングと履歴を更新
+    exp_h = 1.0 / (1.0 + 10.0 ** ((a_elo - (h_elo + 55.0)) / 400.0))
+    act_h = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
+    goal_diff = abs(hg - ag)
+    mov_mult = np.log(goal_diff + 1.0) * 0.7 + 1.0
+    k_factor = 24.0 * mov_mult
 
-    rest_adj_h = 0.05 if h_rest >= 14 else (-0.05 if h_rest <= 3 else 0)
-    rest_adj_a = 0.05 if a_rest >= 14 else (-0.05 if a_rest <= 3 else 0)
+    elo_ratings[h] = h_elo + k_factor * (act_h - exp_h)
+    elo_ratings[a] = a_elo + k_factor * ((1.0 - act_h) - (1.0 - exp_h))
 
-    adj_h = (form_data.get(home_team, 0) * 0.12) + (-xg_diff_data.get(home_team, 0) * 0.18) + rest_adj_h
-    adj_a = (form_data.get(away_team, 0) * 0.12) + (-xg_diff_data.get(away_team, 0) * 0.18) + rest_adj_a
+    h_pts = 3.0 if hg > ag else (1.0 if hg == ag else 0.0)
+    a_pts = 3.0 if ag > hg else (1.0 if hg == ag else 0.0)
+    team_recent_history.setdefault(h, []).append((hg, ag, h_pts, True))
+    team_recent_history.setdefault(a, []).append((ag, hg, a_pts, False))
 
-    h_att_idx = np.clip(0.6 * (home_gf_dict.get(home_team, league_avg_hg) / league_avg_hg) + 0.4 * (recent_gf_dict.get(home_team, league_avg_goals) / league_avg_goals), 0.70, 1.35)
-    h_def_idx = np.clip(0.6 * (home_ga_dict.get(home_team, league_avg_ag) / league_avg_ag) + 0.4 * (recent_ga_dict.get(home_team, league_avg_goals) / league_avg_goals), 0.70, 1.35)
-    a_att_idx = np.clip(0.6 * (away_gf_dict.get(away_team, league_avg_ag) / league_avg_ag) + 0.4 * (recent_gf_dict.get(away_team, league_avg_goals) / league_avg_goals), 0.70, 1.35)
-    a_def_idx = np.clip(0.6 * (away_ga_dict.get(away_team, league_avg_hg) / league_avg_hg) + 0.4 * (recent_ga_dict.get(away_team, league_avg_goals) / league_avg_goals), 0.70, 1.35)
+df_feat = pd.DataFrame(feature_rows)
+df_train = pd.concat([df_train, df_feat], axis=1)
 
-    lambda_home = max(0.1, lambda_home * (1 + adj_h) * (0.75 + 0.25 * (h_att_idx * a_def_idx)))
-    lambda_away = max(0.1, lambda_away * (1 + adj_a) * (0.75 + 0.25 * (a_att_idx * h_def_idx)))
+latest_date = df_train['Date_parsed'].max()
+df_train['Days_Ago'] = (latest_date - df_train['Date_parsed']).dt.days
+df_train['Weight'] = np.exp(-0.0025 * df_train['Days_Ago'])
 
-    closeness = max(0.0, 1.0 - (abs(lambda_home - lambda_away) / 0.40))
-    low_score_factor = 1.15 if (lambda_home + lambda_away) <= 2.4 else (1.05 if (lambda_home + lambda_away) <= 2.8 else 1.00)
+df_train['Home_cat'] = df_train['Home'].astype('category')
+df_train['Away_cat'] = df_train['Away'].astype('category')
 
-    alpha = 0.15
+FEATURE_COLS = [
+    'Home_cat', 'Away_cat',
+    'Home_Elo', 'Away_Elo', 'Elo_Diff',
+    'Home_Hist_xG', 'Away_Hist_xG',
+    'Home_GF5', 'Home_GA5', 'Home_Pts5',
+    'Away_GF5', 'Away_GA5', 'Away_Pts5',
+    'Home_Rest', 'Away_Rest', 'Rest_Diff'
+]
+
+params = {
+    'objective': 'poisson',
+    'learning_rate': 0.035,
+    'num_leaves': 12,
+    'min_child_samples': 25,
+    'subsample_for_bin': 500,
+    'colsample_bytree': 0.85,
+    'subsample': 0.85,
+    'reg_alpha': 1.0,
+    'reg_lambda': 2.0,
+    'n_estimators': 120,
+    'verbose': -1,
+    'random_state': 42
+}
+
+model_home = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['HG'], sample_weight=df_train['Weight'])
+model_away = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['AG'], sample_weight=df_train['Weight'])
+
+# --- 4. 予測エンジン（v4.0：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
+def compute_score_and_outcome_probs(lambda_home, lambda_away):
+    closeness = max(0.0, 1.0 - (abs(lambda_home - lambda_away) / 0.34))
+    low_score_factor = 1.15 if (lambda_home + lambda_away) <= 2.35 else (1.05 if (lambda_home + lambda_away) <= 2.75 else 1.00)
+
+    alpha = 0.14
     n_h, p_h = 1 / alpha, 1 / (1 + alpha * lambda_home)
     n_a, p_a = 1 / alpha, 1 / (1 + alpha * lambda_away)
 
@@ -437,11 +443,12 @@ def predict_match_full(home_team, away_team, match_date):
             elif hg == 1 and ag == 0: prob *= max(0, 1 + lambda_away * rho)
             elif hg == 1 and ag == 1: prob *= max(0, 1 - rho)
 
+            # 引き分け水増し（接戦・ロースコア時に引き分けが勝敗上位に来るよう継続適用）
             if hg == ag and closeness > 0:
-                prob *= (1.0 + (0.98 * closeness * low_score_factor)) if hg <= 2 else (1.0 + 0.45 * closeness)
+                prob *= (1.0 + (0.76 * closeness * low_score_factor)) if hg <= 2 else (1.0 + 0.38 * closeness)
 
-            if lambda_home >= lambda_away * 1.5 and hg >= ag + 2: prob *= 1.35
-            elif lambda_away >= lambda_home * 1.5 and ag >= hg + 2: prob *= 1.35
+            if lambda_home >= lambda_away * 1.45 and hg >= ag + 2: prob *= 1.25
+            elif lambda_away >= lambda_home * 1.45 and ag >= hg + 2: prob *= 1.25
 
             probs_arr[idx] = prob
             score_probs[f'{hg}-{ag}'] = prob
@@ -458,6 +465,71 @@ def predict_match_full(home_team, away_team, match_date):
         elif hg == ag: draw_p += score_probs[k]
         else: lose_p += score_probs[k]
 
+    return win_p, draw_p, lose_p, score_probs, probs_arr
+
+def predict_match_full(home_team, away_team, match_date):
+    h_elo = elo_ratings.get(home_team, 1500.0)
+    a_elo = elo_ratings.get(away_team, 1500.0)
+
+    h_hist = team_recent_history.get(home_team, [])[-5:]
+    a_hist = team_recent_history.get(away_team, [])[-5:]
+
+    h_gf5 = np.mean([x[0] for x in h_hist]) if h_hist else league_avg_hg
+    h_ga5 = np.mean([x[1] for x in h_hist]) if h_hist else league_avg_ag
+    h_pts5 = np.mean([x[2] for x in h_hist]) if h_hist else 1.35
+
+    a_gf5 = np.mean([x[0] for x in a_hist]) if a_hist else league_avg_ag
+    a_ga5 = np.mean([x[1] for x in a_hist]) if a_hist else league_avg_hg
+    a_pts5 = np.mean([x[2] for x in a_hist]) if a_hist else 1.35
+
+    h_rest = rest_lookup.get((home_team, match_date), 7.0)
+    a_rest = rest_lookup.get((away_team, match_date), 7.0)
+
+    X_pred = pd.DataFrame([{
+        'Home_cat': home_team,
+        'Away_cat': away_team,
+        'Home_Elo': h_elo,
+        'Away_Elo': a_elo,
+        'Elo_Diff': h_elo - a_elo,
+        'Home_Hist_xG': hist_xg_dict.get(home_team, 1.3),
+        'Away_Hist_xG': hist_xg_dict.get(away_team, 1.3),
+        'Home_GF5': h_gf5,
+        'Home_GA5': h_ga5,
+        'Home_Pts5': h_pts5,
+        'Away_GF5': a_gf5,
+        'Away_GA5': a_ga5,
+        'Away_Pts5': a_pts5,
+        'Home_Rest': h_rest,
+        'Away_Rest': a_rest,
+        'Rest_Diff': h_rest - a_rest
+    }])
+    X_pred['Home_cat'] = X_pred['Home_cat'].astype(df_train['Home_cat'].dtype)
+    X_pred['Away_cat'] = X_pred['Away_cat'].astype(df_train['Away_cat'].dtype)
+
+    try:
+        lambda_home = float(model_home.predict(X_pred)[0])
+        lambda_away = float(model_away.predict(X_pred)[0])
+    except Exception:
+        lambda_home, lambda_away = 1.35, 1.15
+
+    # Elo差による最終的な期待得点の微調整（過度な掛け算を排したクリーン補正）
+    elo_edge = np.clip((h_elo - a_elo) / 800.0, -0.22, 0.22)
+    lambda_home = max(0.15, lambda_home * (1.0 + elo_edge * 0.5))
+    lambda_away = max(0.15, lambda_away * (1.0 - elo_edge * 0.5))
+
+    win_p, draw_p, lose_p, score_probs, probs_arr = compute_score_and_outcome_probs(lambda_home, lambda_away)
+
+    # AI自信度ランク（S / A / B）の算出
+    sorted_outcomes = sorted([win_p, draw_p, lose_p], reverse=True)
+    top_p = sorted_outcomes[0]
+    margin = sorted_outcomes[0] - sorted_outcomes[1]
+    if top_p >= 54.0 and margin >= 24.0:
+        conf_rank = "S"
+    elif top_p >= 44.0 and margin >= 13.0:
+        conf_rank = "A"
+    else:
+        conf_rank = "B"
+
     top3 = sorted(score_probs.items(), key=lambda x: x[1], reverse=True)[:3]
     return {
         'home_en': home_team,
@@ -466,6 +538,9 @@ def predict_match_full(home_team, away_team, match_date):
         'win': win_p,
         'draw': draw_p,
         'lose': lose_p,
+        'conf': conf_rank,
+        'elo_h': round(h_elo),
+        'elo_a': round(a_elo),
         'top3': top3,
         'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3]),
         'probs_arr': probs_arr
@@ -518,7 +593,7 @@ for r_num, st in round_eval_stats.items():
             df_acc.to_csv(acc_file, index=False, encoding='utf-8-sig')
             print(f"🎯 {r_label}の勝敗正答率（{rate}% / {st['completed']}試合消化）を記録・更新しました。")
 
-# --- 7. 次回開催ウィンドウ（変則開催・代替試合にも対応）の抽出 ---
+# --- 7. 次回開催ウィンドウの抽出 ---
 upcoming_sched = df_sched_valid[df_sched_valid['Date_parsed'] >= today_jst].copy()
 if upcoming_sched.empty:
     upcoming_sched = df_sched_valid.tail(10).copy()
@@ -557,11 +632,11 @@ def generate_prediction_images(title_str, preds):
     ax.text(0.5, 0.93, f"【J1 {title_str} 勝率予想】", transform=ax.transAxes,
             color='white', fontsize=24, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
 
-    col_labels = ["試合", "H (ホーム)", "D (引き分け)", "A (アウェイ)"]
-    cell_text = [[p['match'], f"{p['win']:.0f}%", f"{p['draw']:.0f}%", f"{p['lose']:.0f}%"] for p in preds]
+    col_labels = ["自信度", "試合", "H (ホーム)", "D (引き分け)", "A (アウェイ)"]
+    cell_text = [[f"ランク{p['conf']}", p['match'], f"{p['win']:.0f}%", f"{p['draw']:.0f}%", f"{p['lose']:.0f}%"] for p in preds]
 
     table = ax.table(cellText=cell_text, colLabels=col_labels, loc='center',
-                     bbox=[0.02, 0.08, 0.96, 0.77], cellLoc='center', colWidths=[0.34, 0.22, 0.22, 0.22])
+                     bbox=[0.02, 0.08, 0.96, 0.77], cellLoc='center', colWidths=[0.13, 0.33, 0.18, 0.18, 0.18])
     table.auto_set_font_size(False)
 
     for (r, c), cell in table.get_celld().items():
@@ -574,23 +649,26 @@ def generate_prediction_images(title_str, preds):
             cell.set_facecolor('#FFFFFF')
             cell.set_edgecolor('#B80000')
             cell.set_linewidth(1.5)
-            txt.set_fontsize(15)
+            txt.set_fontsize(14)
             txt.set_fontweight('bold')
             txt.set_color('#111111')
         else:
             bg = '#FFFFFF' if r % 2 == 1 else '#EFEFEF'
             cell.set_facecolor(bg)
-            txt.set_fontsize(16)
+            txt.set_fontsize(15)
             txt.set_fontweight('bold')
             if c == 0:
+                conf = preds[r-1]['conf']
+                txt.set_color('#B80000' if conf == 'S' else ('#D97706' if conf == 'A' else '#555555'))
+            elif c == 1:
                 txt.set_color('#111111')
             else:
                 vals = [round(preds[r-1]['win']), round(preds[r-1]['draw']), round(preds[r-1]['lose'])]
                 max_v = max(vals)
-                txt.set_color('#C00000' if vals[c-1] == max_v else '#222222')
+                txt.set_color('#C00000' if vals[c-2] == max_v else '#222222')
 
-    ax.text(0.5, 0.03, "H: ホーム側の勝利   D: 引き分け   A: アウェイ側の勝利", transform=ax.transAxes,
-            color='#111111', fontsize=13, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
+    ax.text(0.5, 0.03, "H: ホーム側の勝利   D: 引き分け   A: アウェイ側の勝利   ※自信度 S/A はAI厳選勝負カード", transform=ax.transAxes,
+            color='#111111', fontsize=12, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
     plt.savefig('win_prob.png', bbox_inches='tight', pad_inches=0.05)
     plt.close(fig)
 
@@ -651,23 +729,22 @@ if is_delivery_window and unsent_predictions:
     print(f"🚀 {unsent_title}（未配信 {len(unsent_predictions)}試合）の配信タイミングを検知しました！LINEへ送信します...")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
+        # 1通目：勝率予想（自信度ランク付き）
         msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
         for p in unsent_predictions:
-            if len(unsent_rounds) > 1:
-                msg1_lines.append(f"[第{p['round_num']}節] {p['match']}\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
-            else:
-                msg1_lines.append(f"{p['match']}\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
+            prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
+            msg1_lines.append(f"{prefix}{p['match']} [{p['conf']}]\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
         msg1_lines.append("\nH:ホーム側勝利の予想確率")
         msg1_lines.append("D:引き分けの予想確率")
         msg1_lines.append("A:アウェイ側勝利の予想確率")
+        msg1_lines.append("※[S][A]はAI厳選の勝負カード")
         msg1_text = "\n".join(msg1_lines)
 
+        # 2通目：スコア予想
         msg2_lines = ["【スコア予想】"]
         for p in unsent_predictions:
-            if len(unsent_rounds) > 1:
-                msg2_lines.append(f"[第{p['round_num']}節] {p['match']}\n{p['score_text']}")
-            else:
-                msg2_lines.append(f"{p['match']}\n{p['score_text']}")
+            prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
+            msg2_lines.append(f"{prefix}{p['match']}\n{p['score_text']}")
         msg2_text = "\n".join(msg2_lines)
 
         try:
@@ -700,7 +777,8 @@ if is_delivery_window and unsent_predictions:
             'home_en': p['home_en'],
             'away_en': p['away_en'],
             'match': p['match'],
-            'pred_res': p['pred_res']
+            'pred_res': p['pred_res'],
+            'conf': p['conf']
         }
 else:
     print(f"ℹ️ 本日は配信タイミング外、または {round_title_str} の全試合は配信済みです。")
@@ -793,6 +871,7 @@ site_data = {
     'predictions': [
         {
             'match': p['match'],
+            'conf': p['conf'],
             'win': round(p['win']),
             'draw': round(p['draw']),
             'lose': round(p['lose']),
