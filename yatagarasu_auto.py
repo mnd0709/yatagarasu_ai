@@ -1,11 +1,14 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v4.2 Full-Auto (LINE自信度非表示・シンプル配信版)
+# Version: v5.1 Full-Auto (ダービー全17カード ＋ Xワード集自動生成版)
 # =========================================================
 import os
 import re
 import json
 import time
+import random
+import subprocess
+import sys
 import unicodedata
 import warnings
 import requests
@@ -19,10 +22,16 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 
+try:
+    import tweepy
+except ImportError:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "tweepy"])
+    import tweepy
+
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v4.2)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.1)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -60,7 +69,7 @@ def setup_japanese_font():
 
 jp_font_prop = setup_japanese_font()
 
-# --- チーム名変換辞書 ---
+# --- チーム名変換辞書 ＆ ダービー・伝統の一戦辞書（全17カード） ---
 en_to_ja = {
     'Kashima Antlers': '鹿島A', 'Kawasaki Frontale': '川崎F',
     'Urawa Reds': '浦和R', 'Verdy': '東京V',
@@ -72,6 +81,39 @@ en_to_ja = {
     'Cerezo Osaka': 'C大阪', 'Fagiano Okayama': 'F岡山',
     'Mito': '水戸H', 'V-Varen Nagasaki': 'V長崎',
     'Avispa Fukuoka': 'A福岡', 'Chiba': 'J千葉',
+}
+
+en_to_short = {
+    'Kashima Antlers': '鹿島', 'Kawasaki Frontale': '川崎',
+    'Urawa Reds': '浦和', 'Verdy': '東京V',
+    'Shimizu S-Pulse': '清水', 'FC Tokyo': 'FC東京',
+    'Nagoya Grampus': '名古屋', 'Kashiwa Reysol': '柏',
+    'Yokohama F. Marinos': '横浜FM', 'Vissel Kobe': '神戸',
+    'Kyoto': '京都', 'Sanfrecce Hiroshima': '広島',
+    'Machida': '町田', 'Gamba Osaka': 'G大阪',
+    'Cerezo Osaka': 'C大阪', 'Fagiano Okayama': '岡山',
+    'Mito': '水戸', 'V-Varen Nagasaki': '長崎',
+    'Avispa Fukuoka': '福岡', 'Chiba': '千葉',
+}
+
+DERBY_PAIRS = {
+    frozenset(['FC Tokyo', 'Kawasaki Frontale']): '多摩川クラシコ',
+    frozenset(['FC Tokyo', 'Verdy']): '東京ダービー',
+    frozenset(['Verdy', 'Machida']): '東京クラシック',
+    frozenset(['FC Tokyo', 'Machida']): '新東京ダービー',
+    frozenset(['Kawasaki Frontale', 'Machida']): '武相決戦',
+    frozenset(['Yokohama F. Marinos', 'Kawasaki Frontale']): '神奈川ダービー',
+    frozenset(['Kashima Antlers', 'Urawa Reds']): 'ナショナルダービー',
+    frozenset(['Kashima Antlers', 'Yokohama F. Marinos']): 'オリジナル10名門対決',
+    frozenset(['Kashima Antlers', 'Mito']): '茨城ダービー',
+    frozenset(['Kashiwa Reysol', 'Chiba']): '千葉ダービー',
+    frozenset(['Shimizu S-Pulse', 'Nagoya Grampus']): '東海ダービー',
+    frozenset(['Gamba Osaka', 'Cerezo Osaka']): '大阪ダービー',
+    frozenset(['Vissel Kobe', 'Kyoto']): '関西ダービー',
+    frozenset(['Vissel Kobe', 'Gamba Osaka']): '阪神ダービー',
+    frozenset(['Vissel Kobe', 'Cerezo Osaka']): '阪神ダービー',
+    frozenset(['Sanfrecce Hiroshima', 'Fagiano Okayama']): '中国ダービー',
+    frozenset(['Avispa Fukuoka', 'V-Varen Nagasaki']): '九州ダービー',
 }
 
 ja_official_to_en = {
@@ -316,7 +358,6 @@ rest_lookup = dict(zip(zip(df_team_dates['Team'], df_team_dates['Date_parsed']),
 # --- 3. 時系列特徴量エンジニアリング（動的Eloレーティング ＋ リークなし直近成績） ---
 league_avg_hg = df_train['HG'].mean() if df_train['HG'].mean() > 0 else 1.35
 league_avg_ag = df_train['AG'].mean() if df_train['AG'].mean() > 0 else 1.15
-league_avg_goals = (league_avg_hg + league_avg_ag) / 2
 
 elo_ratings = {}
 elo_last_diff = {}
@@ -425,7 +466,7 @@ params = {
 model_home = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['HG'], sample_weight=df_train['Weight'])
 model_away = lgb.LGBMRegressor(**params).fit(df_train[FEATURE_COLS], df_train['AG'], sample_weight=df_train['Weight'])
 
-# --- 4. 予測エンジン（v4.2：Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
+# --- 4. 予測エンジン（Elo統合 ＋ 引き分け水増し継続 ＋ 自信度S/A/B判定） ---
 def compute_score_and_outcome_probs(lambda_home, lambda_away):
     closeness = max(0.0, 1.0 - (abs(lambda_home - lambda_away) / 0.34))
     low_score_factor = 1.15 if (lambda_home + lambda_away) <= 2.35 else (1.05 if (lambda_home + lambda_away) <= 2.75 else 1.00)
@@ -541,12 +582,13 @@ def predict_match_full(home_team, away_team, match_date):
         'conf': conf_rank,
         'elo_h': round(h_elo),
         'elo_a': round(a_elo),
+        'exp_goals': lambda_home + lambda_away,
         'top3': top3,
         'score_text': ', '.join([f"{k}({v:.0f}%)" for k, v in top3]),
         'probs_arr': probs_arr
     }
 
-# --- 5. 状態管理ファイル（1試合単位で管理）の読み込み ---
+# --- 5. 状態管理ファイルの読み込み ---
 state_file = 'auto_state.json'
 if os.path.exists(state_file):
     with open(state_file, 'r', encoding='utf-8') as f:
@@ -555,6 +597,7 @@ else:
     state = {}
 
 state.setdefault('notified_matches', [])
+state.setdefault('x_notified_matches', [])
 state.setdefault('saved_matches', {})
 
 # --- 6. 過去配信試合の結果反映チェック ＆ 節別正答率の自動計算・再集計 ---
@@ -622,116 +665,261 @@ for _, row in target_matches.iterrows():
     res['pred_res'] = max(probs_map, key=probs_map.get)
     round_predictions.append(res)
 
-# --- 8. 表画像（PNG）自動生成 ---
+# --- 8. 表画像（PNG）自動生成（添付デザイン完全再現版） ---
 def generate_prediction_images(title_str, preds):
-    fig, ax = plt.subplots(figsize=(12, 6.75), dpi=160)
+    n_rows = len(preds)
+    base_fs = 18 if n_rows <= 5 else 15.5
+    header_fs = 17 if n_rows <= 5 else 15.5
+
+    # === 1枚目：勝率予想表 ===
+    fig, ax = plt.subplots(figsize=(12, 6.75), dpi=180)
     ax.axis('off')
     fig.patch.set_facecolor('white')
 
-    ax.add_patch(plt.Rectangle((0, 0.86), 1, 0.14, transform=ax.transAxes, color='#B80000', clip_on=False))
-    ax.text(0.5, 0.93, f"【J1 {title_str} 勝率予想】", transform=ax.transAxes,
-            color='white', fontsize=24, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
+    ax.add_patch(plt.Rectangle((0, 0.855), 1, 0.145, transform=ax.transAxes, color='#B80000', clip_on=False))
+    ax.text(0.5, 0.928, f"【J1 {title_str} 勝率予想】", transform=ax.transAxes,
+            color='white', fontsize=27, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
 
-    col_labels = ["自信度", "試合", "H (ホーム)", "D (引き分け)", "A (アウェイ)"]
-    cell_text = [[f"ランク{p['conf']}", p['match'], f"{p['win']:.0f}%", f"{p['draw']:.0f}%", f"{p['lose']:.0f}%"] for p in preds]
+    col_labels = ["試合", "H（ホーム）", "D（引き分け）", "A（アウェイ）"]
+    cell_text = [[p['match'], f"{round(p['win'])}%", f"{round(p['draw'])}%", f"{round(p['lose'])}%"] for p in preds]
 
     table = ax.table(cellText=cell_text, colLabels=col_labels, loc='center',
-                     bbox=[0.02, 0.08, 0.96, 0.77], cellLoc='center', colWidths=[0.13, 0.33, 0.18, 0.18, 0.18])
+                     bbox=[0.01, 0.085, 0.98, 0.765], cellLoc='center', colWidths=[0.33, 0.22, 0.23, 0.22])
     table.auto_set_font_size(False)
 
     for (r, c), cell in table.get_celld().items():
-        cell.set_edgecolor('#CCCCCC')
+        cell.set_edgecolor('#DDDDDD')
         cell.set_linewidth(0.8)
         txt = cell.get_text()
         if jp_font_prop:
             txt.set_fontproperties(jp_font_prop)
         if r == 0:
             cell.set_facecolor('#FFFFFF')
-            cell.set_edgecolor('#B80000')
-            cell.set_linewidth(1.5)
-            txt.set_fontsize(14)
+            txt.set_fontsize(header_fs)
             txt.set_fontweight('bold')
             txt.set_color('#111111')
         else:
-            bg = '#FFFFFF' if r % 2 == 1 else '#EFEFEF'
-            cell.set_facecolor(bg)
-            txt.set_fontsize(15)
+            is_odd = (r % 2 == 1)
+            if c == 1:
+                cell.set_facecolor('#FDF0F0' if is_odd else '#F9E1E1')
+            elif c == 3 and is_odd:
+                cell.set_facecolor('#FDF4F4')
+            else:
+                cell.set_facecolor('#FFFFFF' if is_odd else '#EFEFEF')
+
+            txt.set_fontsize(base_fs)
             txt.set_fontweight('bold')
             if c == 0:
-                conf = preds[r-1]['conf']
-                txt.set_color('#B80000' if conf == 'S' else ('#D97706' if conf == 'A' else '#555555'))
-            elif c == 1:
                 txt.set_color('#111111')
             else:
                 vals = [round(preds[r-1]['win']), round(preds[r-1]['draw']), round(preds[r-1]['lose'])]
                 max_v = max(vals)
-                txt.set_color('#C00000' if vals[c-2] == max_v else '#222222')
+                txt.set_color('#C00000' if vals[c-1] == max_v else '#111111')
 
-    ax.text(0.5, 0.03, "H: ホーム側の勝利   D: 引き分け   A: アウェイ側の勝利   ※自信度 S/A はAI厳選勝負カード", transform=ax.transAxes,
-            color='#111111', fontsize=12, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
-    plt.savefig('win_prob.png', bbox_inches='tight', pad_inches=0.05)
+    fig.canvas.draw()
+    x_split = 0.01 + 0.98 * 0.33
+    y_top = 0.085 + 0.765
+    y_bot = 0.085
+    y_head_bot = y_top - (0.765 / (n_rows + 1))
+    ax.plot([0.01, 0.99], [y_head_bot, y_head_bot], transform=ax.transAxes, color='#B80000', linewidth=1.8, clip_on=False)
+    ax.plot([x_split, x_split], [y_bot, y_top], transform=ax.transAxes, color='#B80000', linewidth=1.8, clip_on=False)
+
+    ax.plot([0.19, 0.81], [0.068, 0.068], transform=ax.transAxes, color='#222222', linewidth=1.3, clip_on=False)
+    ax.text(0.5, 0.038, "H: ホーム側の勝利   D: 引き分け   A: アウェイ側の勝利", transform=ax.transAxes,
+            color='#111111', fontsize=14, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
+    ax.plot([0.19, 0.81], [0.010, 0.010], transform=ax.transAxes, color='#222222', linewidth=1.3, clip_on=False)
+
+    plt.savefig('win_prob.png', bbox_inches='tight', pad_inches=0.04)
     plt.close(fig)
 
-    fig, ax = plt.subplots(figsize=(12, 6.75), dpi=160)
+    # === 2枚目：スコア予想表（スコア黒太字 ＋ パーセント赤太字） ===
+    fig, ax = plt.subplots(figsize=(12, 6.75), dpi=180)
     ax.axis('off')
     fig.patch.set_facecolor('white')
 
-    ax.add_patch(plt.Rectangle((0, 0.86), 1, 0.14, transform=ax.transAxes, color='#B80000', clip_on=False))
-    ax.text(0.5, 0.93, f"【J1 {title_str} スコア予想】", transform=ax.transAxes,
-            color='white', fontsize=24, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
+    ax.add_patch(plt.Rectangle((0, 0.855), 1, 0.145, transform=ax.transAxes, color='#B80000', clip_on=False))
+    ax.text(0.5, 0.928, f"【J1 {title_str} スコア予想】", transform=ax.transAxes,
+            color='white', fontsize=27, fontweight='bold', ha='center', va='center', fontproperties=jp_font_prop)
 
     col_labels_s = ["試合", "1位予想", "2位予想", "3位予想"]
-    cell_text_s = []
-    for p in preds:
-        t3 = p['top3']
-        s1 = f"{t3[0][0]} ({t3[0][1]:.0f}%)" if len(t3) > 0 else "-"
-        s2 = f"{t3[1][0]} ({t3[1][1]:.0f}%)" if len(t3) > 1 else "-"
-        s3 = f"{t3[2][0]} ({t3[2][1]:.0f}%)" if len(t3) > 2 else "-"
-        cell_text_s.append([p['match'], s1, s2, s3])
+    cell_text_s = [[p['match'], "", "", ""] for p in preds]
 
     table_s = ax.table(cellText=cell_text_s, colLabels=col_labels_s, loc='center',
-                       bbox=[0.02, 0.04, 0.96, 0.81], cellLoc='center', colWidths=[0.28, 0.24, 0.24, 0.24])
+                       bbox=[0.01, 0.015, 0.98, 0.835], cellLoc='center', colWidths=[0.28, 0.24, 0.24, 0.24])
     table_s.auto_set_font_size(False)
 
     for (r, c), cell in table_s.get_celld().items():
-        cell.set_edgecolor('#CCCCCC')
+        cell.set_edgecolor('#DDDDDD')
         cell.set_linewidth(0.8)
         txt = cell.get_text()
         if jp_font_prop:
             txt.set_fontproperties(jp_font_prop)
         if r == 0:
-            cell.set_facecolor('#FFFFFF')
-            cell.set_edgecolor('#B80000')
-            cell.set_linewidth(1.5)
-            txt.set_fontsize(15)
+            cell.set_facecolor('#F9E1E1' if c == 1 else '#FFFFFF')
+            txt.set_fontsize(header_fs)
             txt.set_fontweight('bold')
             txt.set_color('#111111')
         else:
-            bg = '#FFFFFF' if r % 2 == 1 else '#EFEFEF'
-            cell.set_facecolor(bg)
-            txt.set_fontsize(15)
-            txt.set_fontweight('bold')
-            txt.set_color('#111111' if c == 0 else '#C00000')
+            is_odd = (r % 2 == 1)
+            if c == 1:
+                cell.set_facecolor('#FDF0F0' if is_odd else '#F9E1E1')
+            else:
+                cell.set_facecolor('#FFFFFF' if is_odd else '#EFEFEF')
+            if c == 0:
+                txt.set_fontsize(base_fs)
+                txt.set_fontweight('bold')
+                txt.set_color('#111111')
 
-    plt.savefig('score_prob.png', bbox_inches='tight', pad_inches=0.05)
+    fig.canvas.draw()
+    for r_idx, p in enumerate(preds):
+        t3 = p['top3']
+        for c_idx in range(1, 4):
+            if c_idx - 1 >= len(t3):
+                continue
+            sc_str, sc_prob = t3[c_idx - 1]
+            cell = table_s[(r_idx + 1, c_idx)]
+            bbox = cell.get_bbox()
+            cx = (bbox.x0 + bbox.x1) / 2.0
+            cy = (bbox.y0 + bbox.y1) / 2.0
+            ax.text(cx - 0.004, cy, sc_str, transform=ax.transAxes,
+                    color='#111111', fontsize=base_fs, fontweight='bold', ha='right', va='center', fontproperties=jp_font_prop)
+            ax.text(cx + 0.004, cy, f"({round(sc_prob)}%)", transform=ax.transAxes,
+                    color='#C00000', fontsize=base_fs, fontweight='bold', ha='left', va='center', fontproperties=jp_font_prop)
+
+    x_split_s = 0.01 + 0.98 * 0.28
+    y_top_s = 0.015 + 0.835
+    y_bot_s = 0.015
+    y_head_bot_s = y_top_s - (0.835 / (n_rows + 1))
+    ax.plot([0.01, 0.99], [y_head_bot_s, y_head_bot_s], transform=ax.transAxes, color='#B80000', linewidth=1.8, clip_on=False)
+    ax.plot([x_split_s, x_split_s], [y_bot_s, y_top_s], transform=ax.transAxes, color='#B80000', linewidth=1.8, clip_on=False)
+
+    plt.savefig('score_prob.png', bbox_inches='tight', pad_inches=0.04)
     plt.close(fig)
     print("🖼️ 表画像『win_prob.png』『score_prob.png』を自動生成しました。")
 
 generate_prediction_images(round_title_str, round_predictions)
 
-# --- 9. 開催初日朝7時台の自動検知 ＆ 未配信試合のみLINE自動送信（自信度表記なし） ---
-is_delivery_window = first_match_date <= today_jst <= last_match_date
-unsent_predictions = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
+# --- X（旧Twitter）投稿文面の自動生成（豊富なワード集から自動選択） ---
+def build_x_post_text(title_str, preds):
+    rng_word = random.Random(now_jst.strftime('%Y-%m-%d') + title_str)
 
-if is_delivery_window and unsent_predictions:
-    unsent_rounds = sorted(list(set(p['round_num'] for p in unsent_predictions)))
+    # 1. 各試合の最高勝率チームを抽出
+    team_top_probs = []
+    for p in preds:
+        if p['win'] >= p['lose']:
+            team_top_probs.append((en_to_short.get(p['home_en'], p['home_en']), round(p['win'])))
+        else:
+            team_top_probs.append((en_to_short.get(p['away_en'], p['away_en']), round(p['lose'])))
+    team_top_probs.sort(key=lambda x: x[1], reverse=True)
+
+    over80 = [t for t, prob in team_top_probs if prob >= 80]
+    over70 = [t for t, prob in team_top_probs if prob >= 70]
+    best_t, best_p = team_top_probs[0]
+
+    if len(over80) >= 2:
+        line2 = rng_word.choice([
+            f"🏆{over80[0]} & {over80[1]}は勝率 \"8割\" 超え！",
+            f"🏆{over80[0]}と{over80[1]}が勝率 \"80%\" 突破の鉄板評価！",
+            f"🏆AIが太鼓判！{over80[0]} & {over80[1]}は勝率8割超え！"
+        ])
+    elif len(over80) == 1:
+        line2 = rng_word.choice([
+            f"🏆{over80[0]}は勝率 \"8割\" 超え予測！死角なしか！？",
+            f"🏆今節の絶対的本命は{over80[0]}！勝率 \"80%\" 超え！",
+            f"🏆AIが導き出した本命は{over80[0]}（勝率{best_p}%）！"
+        ])
+    elif len(over70) >= 2:
+        line2 = rng_word.choice([
+            f"🏆{over70[0]} & {over70[1]}は勝率 \"7割\" 超え！",
+            f"🏆{over70[0]}と{over70[1]}が勝率70%超えの有力予測！",
+            f"🏆今節の軸は{over70[0]} & {over70[1]}！勝率7割超え！"
+        ])
+    elif len(over70) == 1:
+        line2 = rng_word.choice([
+            f"🏆{over70[0]}は勝率 \"7割\" 超え予測！勝利なるか！？",
+            f"🏆今節の注目本命は{over70[0]}（勝率{best_p}%）！",
+            f"🏆AI高評価の{over70[0]}、勝率 \"{best_p}%\" で白星発進か！？"
+        ])
+    else:
+        line2 = rng_word.choice([
+            f"🏆{best_t}の勝率は \"{best_p}%\" 予測！勝利なるか！？",
+            f"🏆混戦模様の今節、最高勝率は{best_t}の \"{best_p}%\" ！",
+            f"🏆波乱の予感も！？AI最高評価は{best_t}（{best_p}%）！"
+        ])
+
+    # 2. ダービーマッチ ＞ 超接戦カード ＞ ELO上位対決 ＞ 注目カード の優先度でワード集から選択
+    derby_candidates = []
+    for p in preds:
+        pair_key = frozenset([p['home_en'], p['away_en']])
+        if pair_key in DERBY_PAIRS:
+            h_s = en_to_short.get(p['home_en'], p['home_en'])
+            a_s = en_to_short.get(p['away_en'], p['away_en'])
+            derby_candidates.append((DERBY_PAIRS[pair_key], h_s, a_s))
+
+    close_card = min(preds, key=lambda x: abs(x['win'] - x['lose']))
+    win_lose_gap = abs(round(close_card['win']) - round(close_card['lose']))
+    top_elo_card = max(preds, key=lambda x: x['elo_h'] + x['elo_a'])
+    goal_fest_card = max(preds, key=lambda x: x['exp_goals'])
+
+    if derby_candidates:
+        d_name, dh, da = derby_candidates[0]
+        line3 = rng_word.choice([
+            f"🔥今節は【{d_name}】！勝利はどちらの手に！？",
+            f"🔥激戦必至の【{d_name}】({dh}×{da})！AIの予測は！？",
+            f"🔥プライドを懸けた【{d_name}】！白星を掴むのは！？",
+            f"🔥注目の【{d_name}】開催！勝利の女神が微笑むのは！？"
+        ])
+    elif win_lose_gap <= 4:
+        ch = en_to_short.get(close_card['home_en'], close_card['home_en'])
+        ca = en_to_short.get(close_card['away_en'], close_card['away_en'])
+        line3 = rng_word.choice([
+            f"⚡「{ch} vs {ca}」は勝率差わずか{win_lose_gap}%の超拮抗カード！",
+            f"⚖️AIも迷う大接戦！「{ch} vs {ca}」の行方は！？",
+            f"🔥紙一重の勝負！「{ch} vs {ca}」は1点が勝敗を分けるか！？"
+        ])
+    elif (top_elo_card['elo_h'] + top_elo_card['elo_a']) >= 3120:
+        eh = en_to_short.get(top_elo_card['home_en'], top_elo_card['home_en'])
+        ea = en_to_short.get(top_elo_card['away_en'], top_elo_card['away_en'])
+        line3 = rng_word.choice([
+            f"👑ELO上位激突の頂上決戦！「{eh} vs {ea}」を制するのは！？",
+            f"🔥実力伯仲のビッグマッチ！「{eh} vs {ea}」に注目！",
+            f"⚔️強豪同士が激突！「{eh} vs {ea}」の勝敗予測は！？"
+        ])
+    elif goal_fest_card['exp_goals'] >= 2.85:
+        gh = en_to_short.get(goal_fest_card['home_en'], goal_fest_card['home_en'])
+        ga = en_to_short.get(goal_fest_card['away_en'], goal_fest_card['away_en'])
+        line3 = rng_word.choice([
+            f"⚽打ち合い必至のゴールラッシュ予想！「{gh} vs {ga}」に注目！",
+            f"🔥攻撃陣爆発の予感！「{gh} vs {ga}」は乱打戦になるか！？"
+        ])
+    else:
+        th = en_to_short.get(top_elo_card['home_en'], top_elo_card['home_en'])
+        ta = en_to_short.get(top_elo_card['away_en'], top_elo_card['away_en'])
+        line3 = rng_word.choice([
+            f"🔥注目の一戦は「{th} vs {ta}」！勝利はどちらの手に！？",
+            f"⚔️見逃せない「{th} vs {ta}」！AIが導く勝敗＆スコアは！？",
+            f"📢全試合の勝率＆ピタリスコア予測を公開！今節の注目は{th}×{ta}！"
+        ])
+
+    post = f"【J1 {title_str} 勝率&スコア予想】\n{line2}\n{line3}\n#Jリーグ #J1 #ヤタガラスAI"
+    if len(post) > 138:
+        post = f"【J1 {title_str} 勝率&スコア予想】\n{line2}\n#Jリーグ #J1 #ヤタガラスAI"
+    return post
+
+# --- 9. 開催初日朝7時台の自動検知 ＆ LINE ＆ X 自動配信 ---
+is_delivery_window = first_match_date <= today_jst <= last_match_date
+unsent_line = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
+unsent_x = [p for p in round_predictions if p['match_key'] not in state['x_notified_matches']]
+
+# 9A. LINE公式アカウントへの配信
+if is_delivery_window and unsent_line:
+    unsent_rounds = sorted(list(set(p['round_num'] for p in unsent_line)))
     unsent_title = "・".join([f"第{r}節" for r in unsent_rounds])
-    print(f"🚀 {unsent_title}（未配信 {len(unsent_predictions)}試合）の配信タイミングを検知しました！LINEへ送信します...")
+    print(f"🚀 {unsent_title}（LINE未配信 {len(unsent_line)}試合）の配信タイミングを検知しました！")
 
     if LINE_CHANNEL_ACCESS_TOKEN:
-        # 1通目：勝率予想（シンプル表記）
         msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
-        for p in unsent_predictions:
+        for p in unsent_line:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
             msg1_lines.append(f"{prefix}{p['match']}\nH:{p['win']:.0f}% D:{p['draw']:.0f}% A:{p['lose']:.0f}%")
         msg1_lines.append("\nH:ホーム側勝利の予想確率")
@@ -739,9 +927,8 @@ if is_delivery_window and unsent_predictions:
         msg1_lines.append("A:アウェイ側勝利の予想確率")
         msg1_text = "\n".join(msg1_lines)
 
-        # 2通目：スコア予想
         msg2_lines = ["【スコア予想】"]
-        for p in unsent_predictions:
+        for p in unsent_line:
             prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
             msg2_lines.append(f"{prefix}{p['match']}\n{p['score_text']}")
         msg2_text = "\n".join(msg2_lines)
@@ -768,7 +955,7 @@ if is_delivery_window and unsent_predictions:
     else:
         print("ℹ️ LINE_CHANNEL_ACCESS_TOKEN 未設定のためLINE送信はスキップしました。")
 
-    for p in unsent_predictions:
+    for p in unsent_line:
         state['notified_matches'].append(p['match_key'])
         state['saved_matches'][p['match_key']] = {
             'round_num': p['round_num'],
@@ -779,8 +966,39 @@ if is_delivery_window and unsent_predictions:
             'pred_res': p['pred_res'],
             'conf': p['conf']
         }
+
+# 9B. X（旧Twitter）への画像2枚付き自動投稿
+if is_delivery_window and unsent_x:
+    if X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_SECRET:
+        try:
+            auth = tweepy.OAuth1UserHandler(X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET)
+            api_v1 = tweepy.API(auth)
+            media_win = api_v1.media_upload('win_prob.png')
+            media_score = api_v1.media_upload('score_prob.png')
+
+            client_v2 = tweepy.Client(
+                consumer_key=X_API_KEY,
+                consumer_secret=X_API_SECRET,
+                access_token=X_ACCESS_TOKEN,
+                access_token_secret=X_ACCESS_SECRET
+            )
+            x_rounds = sorted(list(set(p['round_num'] for p in unsent_x)))
+            x_title = "・".join([f"第{r}節" for r in x_rounds])
+            post_text = build_x_post_text(x_title, unsent_x)
+
+            client_v2.create_tweet(
+                text=post_text,
+                media_ids=[media_win.media_id, media_score.media_id]
+            )
+            print(f"🐦 X（旧Twitter）へ画像2枚付きで自動投稿しました！\n---\n{post_text}\n---")
+            for p in unsent_x:
+                state['x_notified_matches'].append(p['match_key'])
+        except Exception as e:
+            print(f"⚠️ X自動投稿エラー: {e}")
+    else:
+        print("ℹ️ XのAPIキー（X_API_KEY等）が未設定のためX投稿はスキップしました。")
 else:
-    print(f"ℹ️ 本日は配信タイミング外、または {round_title_str} の全試合は配信済みです。")
+    print(f"ℹ️ 本日は配信タイミング外、または {round_title_str} の配信・投稿は完了済みです。")
 
 # --- 10. シーズン優勝シミュレーター（5,000回計算・Googleサイト用） ---
 season_start_dt = pd.Timestamp(f"{SEASON_START_YEAR}-08-01")
