@@ -1,23 +1,87 @@
 {
-  "updated_at": "2026-12-16 20:33",
-  "round_num": 16,
+  "updated_at": "2026-12-17 07:28",
+  "round_num": 20,
   "rem_matches_count": 193,
   "predictions": [
     {
-      "match": "鹿島A vs 町田Z",
+      "match": "川崎F vs 柏R",
       "conf": "B",
-      "win": 34,
-      "draw": 19,
-      "lose": 47,
-      "score": "0-1(9%), 1-1(8%), 1-0(8%)"
+      "win": 44,
+      "draw": 21,
+      "lose": 35,
+      "score": "1-1(9%), 1-0(8%), 2-1(7%)"
     },
     {
-      "match": "G大阪 vs 柏R",
-      "conf": "A",
+      "match": "G大阪 vs 町田Z",
+      "conf": "S",
+      "win": 22,
+      "draw": 21,
+      "lose": 57,
+      "score": "0-1(14%), 0-2(12%), 1-0(9%)"
+    },
+    {
+      "match": "V神戸 vs 横浜FM",
+      "conf": "B",
+      "win": 33,
+      "draw": 35,
+      "lose": 32,
+      "score": "1-1(15%), 0-0(14%), 1-0(11%)"
+    },
+    {
+      "match": "鹿島A vs 東京V",
+      "conf": "S",
+      "win": 60,
+      "draw": 20,
+      "lose": 20,
+      "score": "1-0(15%), 2-0(12%), 0-1(9%)"
+    },
+    {
+      "match": "V長崎 vs 浦和R",
+      "conf": "B",
+      "win": 41,
+      "draw": 26,
+      "lose": 34,
+      "score": "1-1(11%), 1-0(10%), 0-1(9%)"
+    },
+    {
+      "match": "京都S vs F岡山",
+      "conf": "S",
+      "win": 58,
+      "draw": 18,
+      "lose": 24,
+      "score": "1-0(11%), 2-0(10%), 1-1(8%)"
+    },
+    {
+      "match": "名古屋G vs S広島",
+      "conf": "S",
+      "win": 24,
+      "draw": 19,
+      "lose": 56,
+      "score": "0-1(12%), 0-2(11%), 1-0(9%)"
+    },
+    {
+      "match": "水戸H vs F東京",
+      "conf": "S",
+      "win": 20,
+      "draw": 18,
+      "lose": 63,
+      "score": "0-1(12%), 0-2(11%), 1-1(8%)"
+    },
+    {
+      "match": "J千葉 vs C大阪",
+      "conf": "B",
+      "win": 43,
+      "draw": 23,
+      "lose": 34,
+      "score": "1-0(10%), 1-1(10%), 0-1(9%)"
+    },
+    {
+      "match": "A福岡 vs 清水S",
+      "conf": "B",
       "win": 30,
-      "draw": 24,
-      "lose": 47,
-      "score": "0-1(15%), 1-0(12%), 1-1(10%)"
+      "draw": 41,
+      "lose": 30,
+      "score": "0-0(20%), 1-1(16%), 1-0(12%)"
     }
   ],
   "elo_ranking": [
