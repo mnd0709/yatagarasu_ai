@@ -1,12 +1,13 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v5.1 Full-Auto (ダービー全17カード ＋ Xワード集自動生成版)
+# Version: v5.2 Full-Auto (X API OAuth 2.0対応 ＋ リフレッシュトークン自動更新版)
 # =========================================================
 import os
 import re
 import json
 import time
 import random
+import base64
 import subprocess
 import sys
 import unicodedata
@@ -23,15 +24,15 @@ import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 
 try:
-    import tweepy
+    from nacl import encoding, public
 except ImportError:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "tweepy"])
-    import tweepy
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "PyNaCl"])
+    from nacl import encoding, public
 
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.1)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.2)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -40,10 +41,10 @@ LINE_INVITE_URL = "https://lin.ee/TxOkioS"
 SEASON_START_YEAR = 2026
 N_SIMULATIONS = 5000
 
-X_API_KEY = os.environ.get("X_API_KEY", "").strip()
-X_API_SECRET = os.environ.get("X_API_SECRET", "").strip()
-X_ACCESS_TOKEN = os.environ.get("X_ACCESS_TOKEN", "").strip()
-X_ACCESS_SECRET = os.environ.get("X_ACCESS_SECRET", "").strip()
+X_CLIENT_ID = os.environ.get("X_CLIENT_ID", "").strip()
+X_CLIENT_SECRET = os.environ.get("X_CLIENT_SECRET", "").strip()
+X_REFRESH_TOKEN = os.environ.get("X_REFRESH_TOKEN", "").strip()
+GH_SECRETS_TOKEN = os.environ.get("GH_SECRETS_TOKEN", "").strip()
 LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
 
 now_jst = pd.Timestamp.now(tz='Asia/Tokyo')
@@ -165,6 +166,79 @@ def clean_and_unify_teams(df, cols):
             df[col] = df[col].astype(str).str.replace(r'^[\s ]+|[\s ]+$', '', regex=True)
             df[col] = df[col].replace(team_alias_map)
     return df
+
+# --- X OAuth 2.0 ＆ GitHub Secret 自動更新ヘルパー ---
+def update_github_secret(secret_name, secret_value, gh_pat):
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not repo or not gh_pat:
+        raise RuntimeError("GITHUB_REPOSITORY または GH_SECRETS_TOKEN が未設定です。")
+
+    headers = {
+        "Authorization": f"Bearer {gh_pat}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+    }
+    pk_res = requests.get(
+        f"https://api.github.com/repos/{repo}/actions/secrets/public-key",
+        headers=headers,
+        timeout=20
+    )
+    pk_res.raise_for_status()
+    pk_data = pk_res.json()
+
+    public_key = public.PublicKey(pk_data["key"].encode("utf-8"), encoding.Base64Encoder())
+    sealed_box = public.SealedBox(public_key)
+    encrypted = base64.b64encode(sealed_box.encrypt(secret_value.encode("utf-8"))).decode("utf-8")
+
+    put_res = requests.put(
+        f"https://api.github.com/repos/{repo}/actions/secrets/{secret_name}",
+        headers=headers,
+        json={"encrypted_value": encrypted, "key_id": pk_data["key_id"]},
+        timeout=20
+    )
+    put_res.raise_for_status()
+    print(f"🔐 GitHub Secret『{secret_name}』を新しいリフレッシュトークンで自動更新しました。")
+
+def refresh_x_oauth2_token(client_id, client_secret, refresh_token):
+    res = requests.post(
+        "https://api.x.com/2/oauth2/token",
+        auth=(client_id, client_secret),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token
+        },
+        timeout=20
+    )
+    if res.status_code != 200:
+        raise RuntimeError(f"トークン更新失敗 ({res.status_code}): {res.text}")
+    body = res.json()
+    access_token = body.get("access_token")
+    new_refresh_token = body.get("refresh_token")
+    scope = body.get("scope", "")
+    if not access_token:
+        raise RuntimeError(f"access_token がレスポンスに含まれていません: {body}")
+    return access_token, new_refresh_token, scope
+
+def upload_x_media_v2(access_token, file_path):
+    headers = {"Authorization": f"Bearer {access_token}"}
+    with open(file_path, "rb") as f:
+        files = {"media": (os.path.basename(file_path), f, "image/png")}
+        data = {"media_category": "tweet_image"}
+        res = requests.post(
+            "https://api.x.com/2/media/upload",
+            headers=headers,
+            files=files,
+            data=data,
+            timeout=30
+        )
+    if res.status_code not in (200, 201, 202):
+        raise RuntimeError(f"画像アップロード失敗 ({res.status_code}): {res.text}")
+    body = res.json()
+    media_id = body.get("data", {}).get("id") or body.get("media_id_string")
+    if not media_id:
+        raise RuntimeError(f"media_id が取得できませんでした: {body}")
+    return str(media_id)
 
 # --- 1A. ネット上から最新の JPN.csv を自動ダウンロード ---
 def fetch_latest_jpn():
@@ -803,7 +877,6 @@ generate_prediction_images(round_title_str, round_predictions)
 def build_x_post_text(title_str, preds):
     rng_word = random.Random(now_jst.strftime('%Y-%m-%d') + title_str)
 
-    # 1. 各試合の最高勝率チームを抽出
     team_top_probs = []
     for p in preds:
         if p['win'] >= p['lose']:
@@ -847,7 +920,6 @@ def build_x_post_text(title_str, preds):
             f"🏆波乱の予感も！？AI最高評価は{best_t}（{best_p}%）！"
         ])
 
-    # 2. ダービーマッチ ＞ 超接戦カード ＞ ELO上位対決 ＞ 注目カード の優先度でワード集から選択
     derby_candidates = []
     for p in preds:
         pair_key = frozenset([p['home_en'], p['away_en']])
@@ -967,36 +1039,61 @@ if is_delivery_window and unsent_line:
             'conf': p['conf']
         }
 
-# 9B. X（旧Twitter）への画像2枚付き自動投稿
+# 9B. X（旧Twitter）への画像2枚付き自動投稿（OAuth 2.0）
 if is_delivery_window and unsent_x:
-    if X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_SECRET:
+    missing_vars = [
+        name for name, val in [
+            ("X_CLIENT_ID", X_CLIENT_ID),
+            ("X_CLIENT_SECRET", X_CLIENT_SECRET),
+            ("X_REFRESH_TOKEN", X_REFRESH_TOKEN),
+            ("GH_SECRETS_TOKEN", GH_SECRETS_TOKEN),
+        ] if not val
+    ]
+    if missing_vars:
+        print(f"ℹ️ X投稿用シークレットが未設定のためスキップしました: {', '.join(missing_vars)}")
+    else:
         try:
-            auth = tweepy.OAuth1UserHandler(X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET)
-            api_v1 = tweepy.API(auth)
-            media_win = api_v1.media_upload('win_prob.png')
-            media_score = api_v1.media_upload('score_prob.png')
-
-            client_v2 = tweepy.Client(
-                consumer_key=X_API_KEY,
-                consumer_secret=X_API_SECRET,
-                access_token=X_ACCESS_TOKEN,
-                access_token_secret=X_ACCESS_SECRET
+            # 1. OAuth 2.0 トークンを更新
+            access_token, new_refresh_token, scope = refresh_x_oauth2_token(
+                X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN
             )
+            print(f"🔑 X OAuth 2.0 トークンを更新しました (scope: {scope})")
+
+            # 2. 投稿成否にかかわらず新リフレッシュトークンを最優先で保存
+            if new_refresh_token:
+                update_github_secret("X_REFRESH_TOKEN", new_refresh_token, GH_SECRETS_TOKEN)
+            else:
+                print("⚠️ レスポンスに新しい refresh_token がありません（offline.access スコープ未付与の可能性）。")
+
+            # 3. 画像2枚をアップロード
+            media_id_win = upload_x_media_v2(access_token, 'win_prob.png')
+            media_id_score = upload_x_media_v2(access_token, 'score_prob.png')
+
+            # 4. ポスト送信
             x_rounds = sorted(list(set(p['round_num'] for p in unsent_x)))
             x_title = "・".join([f"第{r}節" for r in x_rounds])
             post_text = build_x_post_text(x_title, unsent_x)
 
-            client_v2.create_tweet(
-                text=post_text,
-                media_ids=[media_win.media_id, media_score.media_id]
+            tweet_res = requests.post(
+                "https://api.x.com/2/tweets",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "text": post_text,
+                    "media": {"media_ids": [media_id_win, media_id_score]}
+                },
+                timeout=20
             )
+            if tweet_res.status_code not in (200, 201):
+                raise RuntimeError(f"ポスト送信失敗 ({tweet_res.status_code}): {tweet_res.text}")
+
             print(f"🐦 X（旧Twitter）へ画像2枚付きで自動投稿しました！\n---\n{post_text}\n---")
             for p in unsent_x:
                 state['x_notified_matches'].append(p['match_key'])
         except Exception as e:
             print(f"⚠️ X自動投稿エラー: {e}")
-    else:
-        print("ℹ️ XのAPIキー（X_API_KEY等）が未設定のためX投稿はスキップしました。")
 else:
     print(f"ℹ️ 本日は配信タイミング外、または {round_title_str} の配信・投稿は完了済みです。")
 
