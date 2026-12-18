@@ -14,7 +14,17 @@
     "R19_Nagoya Grampus_Mito",
     "R19_Avispa Fukuoka_FC Tokyo",
     "R16_Kashima Antlers_Machida",
-    "R16_Gamba Osaka_Kashiwa Reysol"
+    "R16_Gamba Osaka_Kashiwa Reysol",
+    "R20_Kawasaki Frontale_Kashiwa Reysol",
+    "R20_Gamba Osaka_Machida",
+    "R20_Vissel Kobe_Yokohama F. Marinos",
+    "R20_Kashima Antlers_Verdy",
+    "R20_V-Varen Nagasaki_Urawa Reds",
+    "R20_Kyoto_Fagiano Okayama",
+    "R20_Nagoya Grampus_Sanfrecce Hiroshima",
+    "R20_Mito_FC Tokyo",
+    "R20_Chiba_Cerezo Osaka",
+    "R20_Avispa Fukuoka_Shimizu S-Pulse"
   ],
   "saved_matches": {
     "R19_Shimizu S-Pulse_Vissel Kobe": {
@@ -114,6 +124,96 @@
       "match": "G大阪 vs 柏R",
       "pred_res": "A",
       "conf": "A"
+    },
+    "R20_Kawasaki Frontale_Kashiwa Reysol": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Kawasaki Frontale",
+      "away_en": "Kashiwa Reysol",
+      "match": "川崎F vs 柏R",
+      "pred_res": "A",
+      "conf": "B"
+    },
+    "R20_Gamba Osaka_Machida": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Gamba Osaka",
+      "away_en": "Machida",
+      "match": "G大阪 vs 町田Z",
+      "pred_res": "A",
+      "conf": "A"
+    },
+    "R20_Vissel Kobe_Yokohama F. Marinos": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Vissel Kobe",
+      "away_en": "Yokohama F. Marinos",
+      "match": "V神戸 vs 横浜FM",
+      "pred_res": "H",
+      "conf": "B"
+    },
+    "R20_Kashima Antlers_Verdy": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Kashima Antlers",
+      "away_en": "Verdy",
+      "match": "鹿島A vs 東京V",
+      "pred_res": "H",
+      "conf": "S"
+    },
+    "R20_V-Varen Nagasaki_Urawa Reds": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "V-Varen Nagasaki",
+      "away_en": "Urawa Reds",
+      "match": "V長崎 vs 浦和R",
+      "pred_res": "H",
+      "conf": "A"
+    },
+    "R20_Kyoto_Fagiano Okayama": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Kyoto",
+      "away_en": "Fagiano Okayama",
+      "match": "京都S vs F岡山",
+      "pred_res": "H",
+      "conf": "A"
+    },
+    "R20_Nagoya Grampus_Sanfrecce Hiroshima": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Nagoya Grampus",
+      "away_en": "Sanfrecce Hiroshima",
+      "match": "名古屋G vs S広島",
+      "pred_res": "A",
+      "conf": "S"
+    },
+    "R20_Mito_FC Tokyo": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Mito",
+      "away_en": "FC Tokyo",
+      "match": "水戸H vs F東京",
+      "pred_res": "A",
+      "conf": "S"
+    },
+    "R20_Chiba_Cerezo Osaka": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Chiba",
+      "away_en": "Cerezo Osaka",
+      "match": "J千葉 vs C大阪",
+      "pred_res": "H",
+      "conf": "B"
+    },
+    "R20_Avispa Fukuoka_Shimizu S-Pulse": {
+      "round_num": 20,
+      "date": "2026-12-19",
+      "home_en": "Avispa Fukuoka",
+      "away_en": "Shimizu S-Pulse",
+      "match": "A福岡 vs 清水S",
+      "pred_res": "D",
+      "conf": "B"
     }
   },
   "x_notified_matches": []
