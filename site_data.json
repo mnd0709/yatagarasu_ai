@@ -1,87 +1,87 @@
 {
-  "updated_at": "2026-12-19 19:57",
-  "round_num": 20,
+  "updated_at": "2026-12-20 07:30",
+  "round_num": 21,
   "rem_matches_count": 191,
   "predictions": [
     {
-      "match": "川崎F vs 柏R",
-      "conf": "B",
-      "win": 35,
-      "draw": 28,
-      "lose": 37,
-      "score": "1-1(12%), 0-1(8%), 1-0(8%)"
+      "match": "名古屋G vs F東京",
+      "conf": "S",
+      "win": 18,
+      "draw": 16,
+      "lose": 66,
+      "score": "0-2(11%), 0-1(11%), 0-3(8%)"
     },
     {
-      "match": "G大阪 vs 町田Z",
+      "match": "鹿島A vs 水戸H",
+      "conf": "S",
+      "win": 55,
+      "draw": 19,
+      "lose": 26,
+      "score": "1-0(11%), 2-0(10%), 0-1(8%)"
+    },
+    {
+      "match": "柏R vs 清水S",
+      "conf": "S",
+      "win": 57,
+      "draw": 19,
+      "lose": 24,
+      "score": "1-0(12%), 2-0(11%), 0-1(8%)"
+    },
+    {
+      "match": "町田Z vs J千葉",
+      "conf": "S",
+      "win": 55,
+      "draw": 19,
+      "lose": 25,
+      "score": "1-0(12%), 2-0(10%), 0-1(9%)"
+    },
+    {
+      "match": "S広島 vs F岡山",
       "conf": "A",
-      "win": 25,
-      "draw": 22,
-      "lose": 53,
-      "score": "0-1(15%), 0-2(11%), 1-0(11%)"
+      "win": 47,
+      "draw": 23,
+      "lose": 30,
+      "score": "1-0(14%), 0-1(11%), 1-1(10%)"
     },
     {
-      "match": "V神戸 vs 横浜FM",
+      "match": "V長崎 vs A福岡",
+      "conf": "A",
+      "win": 52,
+      "draw": 22,
+      "lose": 26,
+      "score": "1-0(14%), 2-0(11%), 0-1(10%)"
+    },
+    {
+      "match": "京都S vs 横浜FM",
+      "conf": "S",
+      "win": 26,
+      "draw": 18,
+      "lose": 55,
+      "score": "0-1(11%), 0-2(9%), 1-1(8%)"
+    },
+    {
+      "match": "C大阪 vs G大阪",
       "conf": "B",
       "win": 35,
-      "draw": 32,
-      "lose": 33,
+      "draw": 33,
+      "lose": 32,
       "score": "1-1(14%), 0-0(11%), 1-0(11%)"
     },
     {
-      "match": "鹿島A vs 東京V",
-      "conf": "S",
-      "win": 64,
-      "draw": 19,
-      "lose": 16,
-      "score": "1-0(16%), 2-0(14%), 0-0(9%)"
-    },
-    {
-      "match": "V長崎 vs 浦和R",
-      "conf": "A",
-      "win": 49,
-      "draw": 21,
-      "lose": 30,
-      "score": "1-0(12%), 0-1(10%), 1-1(9%)"
-    },
-    {
-      "match": "京都S vs F岡山",
-      "conf": "A",
-      "win": 54,
-      "draw": 19,
-      "lose": 27,
-      "score": "1-0(10%), 2-0(9%), 0-1(8%)"
-    },
-    {
-      "match": "名古屋G vs S広島",
-      "conf": "S",
-      "win": 25,
-      "draw": 20,
-      "lose": 55,
-      "score": "0-1(13%), 0-2(11%), 1-0(9%)"
-    },
-    {
-      "match": "水戸H vs F東京",
-      "conf": "S",
-      "win": 16,
-      "draw": 16,
-      "lose": 68,
-      "score": "0-2(12%), 0-1(11%), 0-3(8%)"
-    },
-    {
-      "match": "J千葉 vs C大阪",
+      "match": "V神戸 vs 川崎F",
       "conf": "B",
-      "win": 43,
-      "draw": 23,
-      "lose": 34,
-      "score": "1-1(10%), 1-0(10%), 0-1(9%)"
+      "win": 39,
+      "draw": 27,
+      "lose": 33,
+      "score": "1-1(12%), 1-0(10%), 0-1(10%)"
     },
     {
-      "match": "A福岡 vs 清水S",
+      "match": "東京V vs 浦和R",
       "conf": "B",
-      "win": 33,
-      "draw": 37,
+      "win": 29,
+      "draw": 41,
       "lose": 30,
-      "score": "0-0(18%), 1-1(15%), 1-0(13%)"
+      "score": "0-0(22%), 1-1(15%), 0-1(13%)"
     }
   ],
   "elo_ranking": [
