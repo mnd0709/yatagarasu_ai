@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v5.2 Full-Auto (X API OAuth 2.0対応 ＋ リフレッシュトークン自動更新版)
+# Version: v5.3 Full-Auto (X無料・半自動運用モード / x_post.txt自動生成版)
 # =========================================================
 import os
 import re
@@ -23,16 +23,10 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 
-try:
-    from nacl import encoding, public
-except ImportError:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "PyNaCl"])
-    from nacl import encoding, public
-
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.2)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.3)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -40,6 +34,9 @@ JPN_URL = "https://football-data.co.uk/new/JPN.csv"
 LINE_INVITE_URL = "https://lin.ee/TxOkioS"
 SEASON_START_YEAR = 2026
 N_SIMULATIONS = 5000
+
+# X API自動投稿のオン/オフ（課金なし運用時は False のままでOK）
+ENABLE_X_API_POST = os.environ.get("ENABLE_X_API_POST", "false").lower() == "true"
 
 X_CLIENT_ID = os.environ.get("X_CLIENT_ID", "").strip()
 X_CLIENT_SECRET = os.environ.get("X_CLIENT_SECRET", "").strip()
@@ -163,12 +160,18 @@ def clean_and_unify_teams(df, cols):
         return df
     for col in cols:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.replace(r'^[\s ]+|[\s ]+$', '', regex=True)
+            df[col] = df[col].astype(str).str.replace(r'^[\s　]+|[\s　]+$', '', regex=True)
             df[col] = df[col].replace(team_alias_map)
     return df
 
-# --- X OAuth 2.0 ＆ GitHub Secret 自動更新ヘルパー ---
+# --- X OAuth 2.0 ＆ GitHub Secret 自動更新ヘルパー（将来オンに戻すとき用に保持） ---
 def update_github_secret(secret_name, secret_value, gh_pat):
+    try:
+        from nacl import encoding, public
+    except ImportError:
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "PyNaCl"])
+        from nacl import encoding, public
+
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if not repo or not gh_pat:
         raise RuntimeError("GITHUB_REPOSITORY または GH_SECRETS_TOKEN が未設定です。")
@@ -873,9 +876,10 @@ def generate_prediction_images(title_str, preds):
 
 generate_prediction_images(round_title_str, round_predictions)
 
-# --- X（旧Twitter）投稿文面の自動生成（豊富なワード集から自動選択） ---
-def build_x_post_text(title_str, preds):
-    rng_word = random.Random(now_jst.strftime('%Y-%m-%d') + title_str)
+# --- X（旧Twitter）投稿文面の自動生成 ＆ x_post.txt への自動保存 ---
+def build_x_post_text(title_str, preds, seed_date=None):
+    seed_key = (seed_date or now_jst.strftime('%Y-%m-%d')) + title_str
+    rng_word = random.Random(seed_key)
 
     team_top_probs = []
     for p in preds:
@@ -978,6 +982,13 @@ def build_x_post_text(title_str, preds):
         post = f"【J1 {title_str} 勝率&スコア予想】\n{line2}\n#Jリーグ #J1 #ヤタガラスAI"
     return post
 
+x_post_text_latest = build_x_post_text(
+    round_title_str, round_predictions, first_match_date.strftime('%Y-%m-%d')
+)
+with open('x_post.txt', 'w', encoding='utf-8') as f:
+    f.write(x_post_text_latest + '\n')
+print("📝 X投稿用の文面『x_post.txt』を自動生成しました。")
+
 # --- 9. 開催初日朝7時台の自動検知 ＆ LINE ＆ X 自動配信 ---
 is_delivery_window = first_match_date <= today_jst <= last_match_date
 unsent_line = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
@@ -1039,8 +1050,10 @@ if is_delivery_window and unsent_line:
             'conf': p['conf']
         }
 
-# 9B. X（旧Twitter）への画像2枚付き自動投稿（OAuth 2.0）
-if is_delivery_window and unsent_x:
+# 9B. X（旧Twitter）への画像2枚付き自動投稿（ENABLE_X_API_POST=true 時のみ稼働）
+if not ENABLE_X_API_POST:
+    print("ℹ️ X API自動投稿はオフ（無料・半自動運用モード）です。『win_prob.png』『score_prob.png』『x_post.txt』で投稿できます。")
+elif is_delivery_window and unsent_x:
     missing_vars = [
         name for name, val in [
             ("X_CLIENT_ID", X_CLIENT_ID),
@@ -1053,26 +1066,22 @@ if is_delivery_window and unsent_x:
         print(f"ℹ️ X投稿用シークレットが未設定のためスキップしました: {', '.join(missing_vars)}")
     else:
         try:
-            # 1. OAuth 2.0 トークンを更新
             access_token, new_refresh_token, scope = refresh_x_oauth2_token(
                 X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN
             )
             print(f"🔑 X OAuth 2.0 トークンを更新しました (scope: {scope})")
 
-            # 2. 投稿成否にかかわらず新リフレッシュトークンを最優先で保存
             if new_refresh_token:
                 update_github_secret("X_REFRESH_TOKEN", new_refresh_token, GH_SECRETS_TOKEN)
             else:
                 print("⚠️ レスポンスに新しい refresh_token がありません（offline.access スコープ未付与の可能性）。")
 
-            # 3. 画像2枚をアップロード
             media_id_win = upload_x_media_v2(access_token, 'win_prob.png')
             media_id_score = upload_x_media_v2(access_token, 'score_prob.png')
 
-            # 4. ポスト送信
             x_rounds = sorted(list(set(p['round_num'] for p in unsent_x)))
             x_title = "・".join([f"第{r}節" for r in x_rounds])
-            post_text = build_x_post_text(x_title, unsent_x)
+            post_text = build_x_post_text(x_title, unsent_x, first_match_date.strftime('%Y-%m-%d'))
 
             tweet_res = requests.post(
                 "https://api.x.com/2/tweets",
