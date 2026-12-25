@@ -216,5 +216,6 @@
       "conf": "B"
     }
   },
-  "x_notified_matches": []
+  "x_notified_matches": [],
+  "discord_notified_matches": []
 }
