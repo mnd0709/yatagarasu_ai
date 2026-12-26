@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v5.4 Full-Auto (X無料・Discord Webhook通知連携版)
+# Version: v5.5 Full-Auto (Discord予想通知 ＋ 試合終了後レビュー自動通知版)
 # =========================================================
 import os
 import re
@@ -26,7 +26,7 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.4)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v5.5)')
 print('=========================================================\n')
 
 # --- 0. 設定値 ＆ 環境変数 ---
@@ -37,6 +37,12 @@ N_SIMULATIONS = 5000
 
 # X API自動投稿のオン/オフ（課金なし運用時は False のままでOK）
 ENABLE_X_API_POST = os.environ.get("ENABLE_X_API_POST", "false").lower() == "true"
+
+# レビュー通知の設定
+# ※5試合だけだと20%刻みになるため、計算は「直近5節の平均正答率」です（表記を変えたい場合はここを編集）
+REVIEW_RECENT_LABEL = "直近5節"
+# LINE公式アカウントにもレビューを送る場合は "true" に変更（無料メッセージ枠を消費するため初期値は false）
+SEND_REVIEW_TO_LINE = os.environ.get("SEND_REVIEW_TO_LINE", "false").lower() == "true"
 
 X_CLIENT_ID = os.environ.get("X_CLIENT_ID", "").strip()
 X_CLIENT_SECRET = os.environ.get("X_CLIENT_SECRET", "").strip()
@@ -683,10 +689,33 @@ state.setdefault('saved_matches', {})
 acc_file = 'round_accuracy_log.csv'
 df_acc = load_csv_safe(acc_file, required=False) if os.path.exists(acc_file) else pd.DataFrame(columns=['節番号', '節', '勝敗正答率(%)', '記録日'])
 
+# 初回導入時に既存の過去節レビューが一斉送信されないよう初期化
+had_reviewed_key = 'reviewed_rounds' in state
+had_line_reviewed_key = 'line_reviewed_rounds' in state
+state.setdefault('reviewed_rounds', [])
+state.setdefault('line_reviewed_rounds', [])
+
+if (not had_reviewed_key or not had_line_reviewed_key) and not df_acc.empty and '節番号' in df_acc.columns:
+    existing_r_nums = pd.to_numeric(df_acc['節番号'], errors='coerce').dropna().astype(int).unique().tolist()
+    if not had_reviewed_key:
+        state['reviewed_rounds'] = sorted(list(set(existing_r_nums)))
+    if not had_line_reviewed_key:
+        state['line_reviewed_rounds'] = sorted(list(set(existing_r_nums)))
+
+reviewed_rounds_set = set(int(x) for x in state['reviewed_rounds'])
+line_reviewed_rounds_set = set(int(x) for x in state['line_reviewed_rounds'])
+
 round_eval_stats = {}
+saved_round_counts = {}
+saved_round_last_date = {}
+
 for m_key, info in state['saved_matches'].items():
     r_num = int(info['round_num'])
     p_date = pd.to_datetime(info['date'])
+    saved_round_counts[r_num] = saved_round_counts.get(r_num, 0) + 1
+    if r_num not in saved_round_last_date or p_date > saved_round_last_date[r_num]:
+        saved_round_last_date[r_num] = p_date
+
     cand = df_train[(df_train['Home'].astype(str) == info['home_en']) & (df_train['Away'].astype(str) == info['away_en'])].copy()
     if not cand.empty:
         cand['diff'] = (cand['Date_parsed'] - p_date).abs().dt.days
@@ -699,21 +728,105 @@ for m_key, info in state['saved_matches'].items():
             round_eval_stats[r_num]['hits'] += is_hit
             round_eval_stats[r_num]['completed'] += 1
 
+pending_review_rounds = []
 for r_num, st in round_eval_stats.items():
     total_in_round = len(df_sched_valid[df_sched_valid['Round_Num'] == r_num])
-    if st['completed'] >= max(1, int(total_in_round * 0.8)):
+    saved_in_round = saved_round_counts.get(r_num, 0)
+    base_total = saved_in_round if saved_in_round > 0 else total_in_round
+
+    if base_total > 0 and st['completed'] >= max(1, int(base_total * 0.8)):
         rate = round((st['hits'] / st['completed']) * 100, 1)
         r_label = f"第{r_num}節"
         existing = df_acc[df_acc['節'] == r_label]
-        if existing.empty or float(existing.iloc[0]['勝敗正答率(%)']) != rate:
+        existing_rate = pd.to_numeric(existing.iloc[0]['勝敗正答率(%)'], errors='coerce') if not existing.empty else np.nan
+        if existing.empty or pd.isna(existing_rate) or float(existing_rate) != rate:
             df_acc = df_acc[df_acc['節'] != r_label].copy()
             new_acc = pd.DataFrame([{
                 '節番号': r_num, '節': r_label, '勝敗正答率(%)': rate,
                 '記録日': today_jst.strftime('%Y-%m-%d')
             }])
-            df_acc = pd.concat([df_acc, new_acc], ignore_index=True).sort_values('節番号').reset_index(drop=True)
+            df_acc = pd.concat([df_acc, new_acc], ignore_index=True)
+            df_acc['節番号'] = pd.to_numeric(df_acc['節番号'], errors='coerce')
+            df_acc = df_acc.dropna(subset=['節番号']).sort_values('節番号').reset_index(drop=True)
+            df_acc['節番号'] = df_acc['節番号'].astype(int)
             df_acc.to_csv(acc_file, index=False, encoding='utf-8-sig')
             print(f"🎯 {r_label}の勝敗正答率（{rate}% / {st['completed']}試合消化）を記録・更新しました。")
+
+        # 全試合反映完了、または8割以上反映＋最終試合日から3日経過でレビュー送信対象に
+        last_dt = saved_round_last_date.get(r_num, today_jst)
+        is_all_done = (st['completed'] >= base_total)
+        is_settled = (st['completed'] >= max(1, int(base_total * 0.8)) and (today_jst - last_dt).days >= 3)
+        if is_all_done or is_settled:
+            pending_review_rounds.append(r_num)
+
+# --- 6B. 試合終了後の予想結果レビュー自動通知（Discord ＆ 任意でLINE） ---
+def format_review_pct(val, force_decimal=False):
+    val_r = round(float(val), 1)
+    if force_decimal:
+        return f"{val_r:.1f}%"
+    return f"{int(val_r)}%" if val_r.is_integer() else f"{val_r:.1f}%"
+
+for r_num in sorted(set(pending_review_rounds)):
+    need_discord = bool(DISCORD_WEBHOOK_URL) and (r_num not in reviewed_rounds_set)
+    need_line = SEND_REVIEW_TO_LINE and bool(LINE_CHANNEL_ACCESS_TOKEN) and (r_num not in line_reviewed_rounds_set)
+    if not need_discord and not need_line:
+        continue
+
+    df_acc_num = df_acc.copy()
+    df_acc_num['節番号_num'] = pd.to_numeric(df_acc_num['節番号'], errors='coerce')
+    df_acc_num['率_num'] = pd.to_numeric(df_acc_num['勝敗正答率(%)'], errors='coerce')
+    df_acc_num = df_acc_num.dropna(subset=['節番号_num', '率_num'])
+    row_r = df_acc_num[df_acc_num['節番号_num'].astype(int) == r_num]
+    if row_r.empty:
+        continue
+
+    round_rate = float(row_r.iloc[-1]['率_num'])
+    recent5_df = df_acc_num[df_acc_num['節番号_num'].astype(int) <= r_num].sort_values('節番号_num').tail(5)
+    recent5_avg = float(recent5_df['率_num'].mean())
+
+    review_text = (
+        f"【J1 第{r_num}節 予想結果レビュー】\n"
+        f"正答率：{format_review_pct(round_rate)}\n"
+        f"{REVIEW_RECENT_LABEL}：{format_review_pct(recent5_avg, force_decimal=True)}"
+    )
+
+    with open('x_review.txt', 'w', encoding='utf-8') as f:
+        f.write(review_text + '\n')
+
+    if need_discord:
+        try:
+            dr_res = requests.post(
+                DISCORD_WEBHOOK_URL,
+                json={"content": review_text},
+                timeout=20
+            )
+            if dr_res.status_code not in (200, 204):
+                print(f"⚠️ Discordレビュー送信エラー (HTTP {dr_res.status_code}): {dr_res.text[:300]}")
+            else:
+                reviewed_rounds_set.add(r_num)
+                print(f"📊 Discordへ第{r_num}節の予想結果レビューを自動通知しました！")
+        except Exception as e:
+            print(f"⚠️ Discordレビュー送信エラー ({type(e).__name__})")
+
+    if need_line:
+        try:
+            lr_res = requests.post(
+                "https://api.line.me/v2/bot/message/broadcast",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}"
+                },
+                json={"messages": [{"type": "text", "text": review_text}]},
+                timeout=20
+            )
+            lr_res.raise_for_status()
+            line_reviewed_rounds_set.add(r_num)
+            print(f"✅ LINEへ第{r_num}節の予想結果レビューを自動配信しました！")
+        except Exception as e:
+            print(f"⚠️ LINEレビュー送信エラー: {e}")
+
+state['reviewed_rounds'] = sorted(list(reviewed_rounds_set))
+state['line_reviewed_rounds'] = sorted(list(line_reviewed_rounds_set))
 
 # --- 7. 次回開催ウィンドウの抽出 ---
 upcoming_sched = df_sched_valid[df_sched_valid['Date_parsed'] >= today_jst].copy()
