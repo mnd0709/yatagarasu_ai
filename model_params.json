@@ -1,0 +1,14 @@
+{
+  "decay_rate": 0.0,
+  "elo_k": 24.0,
+  "elo_hfa": 55.0,
+  "elo_revert_keep": 0.78,
+  "elo_edge_weight": 0.25,
+  "draw_boost": 0.0,
+  "dc_rho": -0.05,
+  "blowout_mult": 1.25,
+  "nb_alpha": 0.25,
+  "club_adjust_unit_weight": 0.035,
+  "club_adjust_fade_matches": 5,
+  "club_adjust_base_date": "2027-02-01"
+}
