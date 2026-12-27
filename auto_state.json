@@ -224,7 +224,12 @@
     20
   ],
   "line_reviewed_rounds": [
+    16,
     19,
     20
-  ]
+  ],
+  "break_post_history": {
+    "sent_dates": [],
+    "next_idx": 0
+  }
 }
