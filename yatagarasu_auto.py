@@ -1632,4 +1632,4 @@ if __name__ == "__main__":
     if args.fixtures:
         CONFIG["FIXTURES_PATH"] = args.fixtures
     main(CONFIG)
-Adding zero-row validation fallback and market value clipping guards
+    #Adding zero-row validation fallback and market value clipping guards
