@@ -3,7 +3,7 @@ name: Yatagarasu AI Auto Pipeline
 on:
   schedule:
     # 00分の大渋滞を避けるため、日本時間 07:03 (UTC 22:03) に実行
-    - cron: '03 22 * * *'
+    - cron: '03 21 * * *'
   workflow_dispatch:
 
 permissions:
