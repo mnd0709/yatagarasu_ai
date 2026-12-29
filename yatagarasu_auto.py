@@ -1124,17 +1124,6 @@ def generate_review_image(r_num, round_rate, recent5_avg, total_acc, conf_summar
     plt.close(fig)
 
 def build_review_text(r_num, round_rate, recent5_avg, st_hits, st_comp, total_acc, conf_summary, records):
-def build_line_review_text(r_num, round_rate, recent5_avg, total_acc):
-    """LINE配信専用の予想結果レビュー文面（自信度・波乱なし／4行固定）"""
-    def _fmt_pct(v):
-        return f"{round(float(v))}%" if v is not None else "-"
-
-    return (
-        f"【J1 第{r_num}節 予想結果レビュー】\n"
-        f"正答率：{_fmt_pct(round_rate)}\n"
-        f"直近5節：{_fmt_pct(recent5_avg)}\n"
-        f"通算：{_fmt_pct(total_acc)}"
-    )
     header = f"【J1 第{r_num}節 予想結果レビュー】"
     line_rate = f"正答率：{format_review_pct(round_rate)}（{st_hits}/{st_comp}）"
     total_str = format_review_pct(total_acc, force_decimal=True) if total_acc is not None else "-"
@@ -1173,6 +1162,18 @@ def build_line_review_text(r_num, round_rate, recent5_avg, total_acc):
         if x_weighted_len(cand) <= 276:
             return cand
     return candidates[-1]
+
+def build_line_review_text(r_num, round_rate, recent5_avg, total_acc):
+    """LINE配信専用の予想結果レビュー文面（自信度・波乱なし／4行固定）"""
+    def _fmt_pct(v):
+        return f"{round(float(v))}%" if v is not None else "-"
+
+    return (
+        f"【J1 第{r_num}節 予想結果レビュー】\n"
+        f"正答率：{_fmt_pct(round_rate)}\n"
+        f"直近5節：{_fmt_pct(recent5_avg)}\n"
+        f"通算：{_fmt_pct(total_acc)}"
+    )
 
 for r_num in sorted(set(pending_review_rounds)):
     need_discord = bool(DISCORD_WEBHOOK_URL) and (r_num not in reviewed_rounds_set)
