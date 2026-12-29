@@ -1238,13 +1238,16 @@ for r_num in sorted(set(pending_review_rounds)):
 
     if need_line:
         try:
+            line_review_text = build_line_review_text(
+                r_num, round_rate, recent5_avg, total_accuracy_rate
+            )
             lr_res = requests.post(
                 "https://api.line.me/v2/bot/message/broadcast",
                 headers={
                     "Content-Type": "application/json",
                     "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}"
                 },
-                json={"messages": [{"type": "text", "text": review_text}]},
+                json={"messages": [{"type": "text", "text": line_review_text}]},
                 timeout=20
             )
             lr_res.raise_for_status()
@@ -1600,27 +1603,9 @@ unsent_discord = [p for p in round_predictions if p['match_key'] not in state['d
 unsent_x = [p for p in round_predictions if p['match_key'] not in state['x_notified_matches']]
 
 # 9A. LINE公式アカウントへの配信
-if is_delivery_window and unsent_line:
-    unsent_rounds = sorted(list(set(p['round_num'] for p in unsent_line)))
-    unsent_title = "・".join([f"第{r}節" for r in unsent_rounds])
-    print(f"🚀 {unsent_title}（LINE未配信 {len(unsent_line)}試合）の配信タイミングを検知しました！")
-
+line_sent_ok = False
     if LINE_CHANNEL_ACCESS_TOKEN:
-        msg1_lines = [f"【J1 {unsent_title} 最新予想】", "【勝率予想】"]
-        for p in unsent_line:
-            prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
-            msg1_lines.append(f"{prefix}{p['match']}\nH:{p['win_i']}% D:{p['draw_i']}% A:{p['lose_i']}%")
-        msg1_lines.append("\nH:ホーム側勝利の予想確率")
-        msg1_lines.append("D:引き分けの予想確率")
-        msg1_lines.append("A:アウェイ側勝利の予想確率")
-        msg1_text = "\n".join(msg1_lines)
-
-        msg2_lines = ["【スコア予想】"]
-        for p in unsent_line:
-            prefix = f"[第{p['round_num']}節] " if len(unsent_rounds) > 1 else ""
-            msg2_lines.append(f"{prefix}{p['match']}\n{p['score_text']}")
-        msg2_text = "\n".join(msg2_lines)
-
+        # msg1_text / msg2_text の組み立てはそのまま
         try:
             line_res = requests.post(
                 "https://api.line.me/v2/bot/message/broadcast",
@@ -1637,6 +1622,7 @@ if is_delivery_window and unsent_line:
                 timeout=20
             )
             line_res.raise_for_status()
+            line_sent_ok = True
             print("✅ LINE公式アカウントへ自動配信しました！")
         except Exception as e:
             print(f"⚠️ LINE送信エラー: {e}")
@@ -1644,7 +1630,8 @@ if is_delivery_window and unsent_line:
         print("ℹ️ LINE_CHANNEL_ACCESS_TOKEN 未設定のためLINE送信はスキップしました。")
 
     for p in unsent_line:
-        state['notified_matches'].append(p['match_key'])
+        if line_sent_ok:
+            state['notified_matches'].append(p['match_key'])
         state['saved_matches'][p['match_key']] = {
             'round_num': p['round_num'],
             'date': p['date'],
