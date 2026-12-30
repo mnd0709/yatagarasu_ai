@@ -1603,7 +1603,7 @@ unsent_discord = [p for p in round_predictions if p['match_key'] not in state['d
 unsent_x = [p for p in round_predictions if p['match_key'] not in state['x_notified_matches']]
 
 # 9A. LINE公式アカウントへの配信
-line_sent_ok = False
+    line_sent_ok = False
     if LINE_CHANNEL_ACCESS_TOKEN:
         # msg1_text / msg2_text の組み立てはそのまま
         try:
