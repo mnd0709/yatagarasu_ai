@@ -764,25 +764,8 @@ elo_ratings = {}
 elo_last_diff = {}
 team_recent_history = {}
 prev_match_date = None
+feature_rows = []
 
-f_row = {
-        'Home_Elo': h_elo,
-        'Away_Elo': a_elo,
-        'Elo_Diff': h_elo - a_elo,
-        'Home_Hist_xG': hist_xg_dict.get(h, 1.3),
-        'Away_Hist_xG': hist_xg_dict.get(a, 1.3),
-        'Home_GF5': h_gf5,
-        'Home_GA5': h_ga5,
-        'Home_Pts5': h_pts5,
-        'Away_GF5': a_gf5,
-        'Away_GA5': a_ga5,
-        'Away_Pts5': a_pts5,
-        'Home_Rest': h_rest,
-        'Away_Rest': a_rest,
-        'Rest_Diff': h_rest - a_rest
-    }
-    f_row.update(compute_v72_pair_features(h, a, dt))
-    feature_rows.append(f_row)
 for idx, row in df_train.iterrows():
     h = str(row['Home'])
     a = str(row['Away'])
@@ -812,7 +795,7 @@ for idx, row in df_train.iterrows():
     h_rest = rest_lookup.get((h, dt), 7.0)
     a_rest = rest_lookup.get((a, dt), 7.0)
 
-    feature_rows.append({
+    f_row = {
         'Home_Elo': h_elo,
         'Away_Elo': a_elo,
         'Elo_Diff': h_elo - a_elo,
@@ -827,7 +810,9 @@ for idx, row in df_train.iterrows():
         'Home_Rest': h_rest,
         'Away_Rest': a_rest,
         'Rest_Diff': h_rest - a_rest
-    })
+    }
+    f_row.update(compute_v72_pair_features(h, a, dt))
+    feature_rows.append(f_row)
 
     exp_h = 1.0 / (1.0 + 10.0 ** ((a_elo - (h_elo + ELO_HFA)) / 400.0))
     act_h = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
