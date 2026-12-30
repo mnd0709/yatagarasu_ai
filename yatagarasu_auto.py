@@ -1,6 +1,6 @@
 # =========================================================
 # ヤタガラスAI 完全自律型パイプライン (GitHub Actions対応)
-# Version: v6.0 Full-Auto
+# Version: v6.1 Full-Auto
 #   - 予測パラメータ一元管理 (model_params.json 対応)
 #   - 30日以上空白時のElo平均回帰を予測・シミュレーションにも統一
 #   - 冬の移籍・調子補正CSV (club_adjustments.csv: -3〜+3 / 自動減衰)
@@ -65,6 +65,8 @@ ENABLE_BREAK_DISCORD = (os.environ.get("ENABLE_BREAK_DISCORD") or "false").strip
 # 予測モデル設定（model_params.json がリポジトリにあれば自動上書き）
 MODEL_PARAMS_FILE = "model_params.json"
 CLUB_ADJUST_FILE = "club_adjustments.csv"
+XGA_DETAIL_FILE = "years.xGA_detail.csv"
+MV_FILE = "years.MV.csv"
 
 DEFAULT_MODEL_PARAMS = {
     "decay_rate": 0.0025,
@@ -261,6 +263,50 @@ ja_official_to_en = {
 }
 
 team_alias_map = {'Okayama': 'Fagiano Okayama'}
+# --- v6.1 追加: 30クラブ対応エイリアス（現行20クラブ ＋ 過去J1在籍10クラブ） ---
+V72_TEAM_ALIAS = {
+    'Kyoto': 'Kyoto Sanga',
+    'Kyoto Sanga FC': 'Kyoto Sanga',
+    'Kyoto Sanga F.C.': 'Kyoto Sanga',
+    'Okayama': 'Fagiano Okayama',
+    'Machida Zelvia': 'Machida',
+    'FC Machida Zelvia': 'Machida',
+    'Tokyo Verdy': 'Verdy',
+    'JEF United Chiba': 'Chiba',
+    'JEF United Ichihara Chiba': 'Chiba',
+    'Mito HollyHock': 'Mito',
+    'Hiroshima': 'Sanfrecce Hiroshima',
+    'Kashima': 'Kashima Antlers',
+    'Kawasaki': 'Kawasaki Frontale',
+    'Urawa': 'Urawa Reds',
+    'Yokohama FM': 'Yokohama F. Marinos',
+    'Yokohama F Marinos': 'Yokohama F. Marinos',
+    'Shimizu': 'Shimizu S-Pulse',
+    'Nagoya': 'Nagoya Grampus',
+    'Kashiwa': 'Kashiwa Reysol',
+    'Kobe': 'Vissel Kobe',
+    'G-Osaka': 'Gamba Osaka',
+    'C-Osaka': 'Cerezo Osaka',
+    'Fukuoka': 'Avispa Fukuoka',
+    'Nagasaki': 'V-Varen Nagasaki',
+    'Consadole Sapporo': 'Hokkaido Consadole Sapporo',
+    'Sapporo': 'Hokkaido Consadole Sapporo',
+    'Shonan': 'Shonan Bellmare',
+    'Tosu': 'Sagan Tosu',
+    'Iwata': 'Jubilo Iwata',
+    'Niigata': 'Albirex Niigata',
+    'Sendai': 'Vegalta Sendai',
+    'Oita': 'Oita Trinita',
+    'Matsumoto': 'Matsumoto Yamaga',
+    'Matsumoto Yamaga FC': 'Matsumoto Yamaga',
+    'Tokushima': 'Tokushima Vortis',
+}
+
+def _v72_canon_team(name):
+    if pd.isna(name):
+        return ""
+    s = str(name).strip()
+    return V72_TEAM_ALIAS.get(s, s)
 
 def normalize_any_team(raw_name):
     s = unicodedata.normalize('NFKC', str(raw_name)).strip()
@@ -500,10 +546,110 @@ def load_csv_safe(filename, required=True):
     except Exception:
         return pd.read_csv(filename, encoding='shift_jis')
 
+def load_xga_detail_dict(path=XGA_DETAIL_FILE):
+    """years.xGA_detail.csv を読み込み、Available_From <= 試合日 で安全に参照できる辞書を作る"""
+    if not os.path.exists(path):
+        print(f"ℹ️ 『{path}』が見つからないため、守備期待値(xGA_detail)特徴量は欠損(NaN)として続行します。")
+        return {}
+    df = load_csv_safe(path, required=False)
+    if df.empty or 'Team' not in df.columns or 'Available_From' not in df.columns or 'xGA' not in df.columns:
+        print(f"⚠️ 『{path}』の必須列（Team / Available_From / xGA）が不足しているためスキップします。")
+        return {}
+    df['Team_Key'] = df['Team'].apply(_v72_canon_team)
+    df['Available_From_DT'] = robust_date_parse(df['Available_From'])
+    for col in ['xGA', 'GA', 'xGA_Diff', 'Is_Split_League']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+        else:
+            df[col] = np.nan
+    df = df.dropna(subset=['Available_From_DT', 'xGA']).sort_values('Available_From_DT')
+    out = {}
+    for t_key, grp in df.groupby('Team_Key'):
+        out[t_key] = grp[['Available_From_DT', 'xGA', 'GA', 'xGA_Diff', 'Is_Split_League']].to_dict('records')
+    print(f"✅ 『{path}』読み込み完了（{len(df)}行 / {len(out)}クラブ・Rank列は不使用）")
+    return out
+
+def load_mv_dict(path=MV_FILE):
+    """years.MV.csv を読み込み、試合年以前（最大1年遡り）の市場価値スナップショット辞書を作る"""
+    if not os.path.exists(path):
+        print(f"ℹ️ 『{path}』が見つからないため、市場価値(MV)特徴量は欠損(NaN)として続行します。")
+        return {}
+    df = load_csv_safe(path, required=False)
+    if df.empty or 'Team' not in df.columns or 'Year' not in df.columns or 'AvgMV_Z' not in df.columns:
+        print(f"⚠️ 『{path}』の必須列（Team / Year / AvgMV_Z）が不足しているためスキップします。")
+        return {}
+    df['Year'] = pd.to_numeric(df['Year'], errors='coerce')
+    df['Team_Key'] = df['Team'].apply(_v72_canon_team)
+    for col in ['AvgMV_Z', 'TotMV_Z', 'AvgMV_Ratio', 'TotMV_Ratio', 'AvgAge', 'ForeignRatio']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+        else:
+            df[col] = np.nan
+    df = df.dropna(subset=['Year']).sort_values('Year')
+    out = {}
+    for t_key, grp in df.groupby('Team_Key'):
+        out[t_key] = grp[['Year', 'AvgMV_Z', 'TotMV_Z', 'AvgMV_Ratio', 'TotMV_Ratio', 'AvgAge', 'ForeignRatio']].to_dict('records')
+    print(f"✅ 『{path}』読み込み完了（{len(df)}行 / {len(out)}クラブ）")
+    return out
+
+def get_hist_xga_feats(xga_dict, team_name, match_date):
+    """match_date 時点で参照可能な最新シーズンの (xGA, xGA_Diff) を返す。なければ (NaN, NaN)。"""
+    recs = xga_dict.get(_v72_canon_team(team_name))
+    if not recs or pd.isna(match_date):
+        return np.nan, np.nan
+    md = pd.Timestamp(match_date)
+    best = None
+    for r in recs:
+        if r['Available_From_DT'] <= md:
+            best = r
+        else:
+            break
+    if best is None:
+        return np.nan, np.nan
+    xga_v = float(best['xGA']) if pd.notna(best['xGA']) else np.nan
+    diff_v = float(best['xGA_Diff']) if pd.notna(best['xGA_Diff']) else np.nan
+    return xga_v, diff_v
+
+def get_mv_feat(mv_dict, team_name, match_date, col='AvgMV_Z', max_lookback_years=1):
+    """match_date の年以前で直近（最大 max_lookback_years 年前まで）の市場価値指標を返す。"""
+    recs = mv_dict.get(_v72_canon_team(team_name))
+    if not recs or pd.isna(match_date):
+        return np.nan
+    target_y = pd.Timestamp(match_date).year
+    best = None
+    for r in recs:
+        y = int(r['Year'])
+        if y <= target_y and (target_y - y) <= max_lookback_years:
+            best = r
+    return float(best[col]) if (best is not None and pd.notna(best[col])) else np.nan
+
 df_master = clean_and_unify_teams(load_csv_safe('JPN.csv'), ['Home', 'Away'])
 df_schedule = clean_and_unify_teams(load_csv_safe('J1_Schedule_2026_27.csv'), ['Home', 'Away'])
 df_hist_xg = clean_and_unify_teams(load_csv_safe('years.xG.csv', required=False), ['Team'])
+xga_detail_dict = load_xga_detail_dict(XGA_DETAIL_FILE)
+mv_dict = load_mv_dict(MV_FILE)
 club_adj_scores = load_club_adjustments()
+
+def compute_v72_pair_features(home_team, away_team, match_date):
+    """学習(セクション3)と予測(セクション4)で共通に使う守備期待値・市場価値の8特徴量"""
+    h_xga, h_xga_diff = get_hist_xga_feats(xga_detail_dict, home_team, match_date)
+    a_xga, a_xga_diff = get_hist_xga_feats(xga_detail_dict, away_team, match_date)
+    hist_xga_match_diff = (a_xga - h_xga) if (np.isfinite(h_xga) and np.isfinite(a_xga)) else np.nan
+
+    h_mv_z = get_mv_feat(mv_dict, home_team, match_date, col='AvgMV_Z', max_lookback_years=1)
+    a_mv_z = get_mv_feat(mv_dict, away_team, match_date, col='AvgMV_Z', max_lookback_years=1)
+    mv_z_diff = (h_mv_z - a_mv_z) if (np.isfinite(h_mv_z) and np.isfinite(a_mv_z)) else np.nan
+
+    return {
+        'Home_Hist_xGA': h_xga,
+        'Away_Hist_xGA': a_xga,
+        'Hist_xGA_MatchDiff': hist_xga_match_diff,
+        'Home_Hist_xGA_Diff': h_xga_diff,
+        'Away_Hist_xGA_Diff': a_xga_diff,
+        'Home_MV_Z': h_mv_z,
+        'Away_MV_Z': a_mv_z,
+        'MV_Z_Diff': mv_z_diff,
+    }
 
 if df_master.empty or df_schedule.empty:
     raise SystemExit("必須ファイル（JPN.csv または J1_Schedule_2026_27.csv）がありません。")
@@ -619,7 +765,24 @@ elo_last_diff = {}
 team_recent_history = {}
 prev_match_date = None
 
-feature_rows = []
+f_row = {
+        'Home_Elo': h_elo,
+        'Away_Elo': a_elo,
+        'Elo_Diff': h_elo - a_elo,
+        'Home_Hist_xG': hist_xg_dict.get(h, 1.3),
+        'Away_Hist_xG': hist_xg_dict.get(a, 1.3),
+        'Home_GF5': h_gf5,
+        'Home_GA5': h_ga5,
+        'Home_Pts5': h_pts5,
+        'Away_GF5': a_gf5,
+        'Away_GA5': a_ga5,
+        'Away_Pts5': a_pts5,
+        'Home_Rest': h_rest,
+        'Away_Rest': a_rest,
+        'Rest_Diff': h_rest - a_rest
+    }
+    f_row.update(compute_v72_pair_features(h, a, dt))
+    feature_rows.append(f_row)
 for idx, row in df_train.iterrows():
     h = str(row['Home'])
     a = str(row['Away'])
@@ -686,7 +849,26 @@ for idx, row in df_train.iterrows():
 
 df_feat = pd.DataFrame(feature_rows)
 df_train = pd.concat([df_train, df_feat], axis=1)
-
+# 2020年以降の xGA_detail / MV マッチ率をログ表示（表記ゆれ・抜け漏れ確認用）
+if xga_detail_dict or mv_dict:
+    recent_chk = df_train[df_train['Date_parsed'] >= pd.Timestamp('2020-01-01')]
+    if not recent_chk.empty:
+        total_slots = len(recent_chk) * 2
+        cov_xga = int(recent_chk['Home_Hist_xGA'].notna().sum() + recent_chk['Away_Hist_xGA'].notna().sum())
+        cov_mv = int(recent_chk['Home_MV_Z'].notna().sum() + recent_chk['Away_MV_Z'].notna().sum())
+        print(f"📊 特徴量カバレッジ(2020年〜): xGA_detail={cov_xga}/{total_slots} ({cov_xga/total_slots*100:.1f}%) / MV={cov_mv}/{total_slots} ({cov_mv/total_slots*100:.1f}%)")
+        if xga_detail_dict:
+            miss_h = recent_chk.loc[recent_chk['Home_Hist_xGA'].isna(), 'Home'].astype(str)
+            miss_a = recent_chk.loc[recent_chk['Away_Hist_xGA'].isna(), 'Away'].astype(str)
+            miss_xga = sorted(set(miss_h) | set(miss_a))
+            if miss_xga:
+                print(f"   ℹ️ xGA_detail未一致(昇格初年度など前シーズン値なし含む): {miss_xga[:15]}")
+        if mv_dict:
+            miss_mh = recent_chk.loc[recent_chk['Home_MV_Z'].isna(), 'Home'].astype(str)
+            miss_ma = recent_chk.loc[recent_chk['Away_MV_Z'].isna(), 'Away'].astype(str)
+            miss_mv = sorted(set(miss_mh) | set(miss_ma))
+            if miss_mv:
+                print(f"   ℹ️ MV未一致: {miss_mv[:15]}")
 latest_date = df_train['Date_parsed'].max()
 df_train['Days_Ago'] = (latest_date - df_train['Date_parsed']).dt.days
 df_train['Weight'] = np.exp(-DECAY_RATE * df_train['Days_Ago'])
@@ -698,11 +880,13 @@ FEATURE_COLS = [
     'Home_cat', 'Away_cat',
     'Home_Elo', 'Away_Elo', 'Elo_Diff',
     'Home_Hist_xG', 'Away_Hist_xG',
+    'Home_Hist_xGA', 'Away_Hist_xGA', 'Hist_xGA_MatchDiff',
+    'Home_Hist_xGA_Diff', 'Away_Hist_xGA_Diff',
+    'Home_MV_Z', 'Away_MV_Z', 'MV_Z_Diff',
     'Home_GF5', 'Home_GA5', 'Home_Pts5',
     'Away_GF5', 'Away_GA5', 'Away_Pts5',
     'Home_Rest', 'Away_Rest', 'Rest_Diff'
 ]
-
 lgb_params = {
     'objective': 'poisson',
     'learning_rate': 0.035,
@@ -807,7 +991,7 @@ def predict_match_full(home_team, away_team, match_date, elo_dict=None):
     h_rest = rest_lookup.get((home_team, match_date), 7.0)
     a_rest = rest_lookup.get((away_team, match_date), 7.0)
 
-    X_pred = pd.DataFrame([{
+    pred_row = {
         'Home_cat': home_team,
         'Away_cat': away_team,
         'Home_Elo': h_elo,
@@ -824,9 +1008,9 @@ def predict_match_full(home_team, away_team, match_date, elo_dict=None):
         'Home_Rest': h_rest,
         'Away_Rest': a_rest,
         'Rest_Diff': h_rest - a_rest
-    }])
-    X_pred['Home_cat'] = X_pred['Home_cat'].astype(df_train['Home_cat'].dtype)
-    X_pred['Away_cat'] = X_pred['Away_cat'].astype(df_train['Away_cat'].dtype)
+    }
+    pred_row.update(compute_v72_pair_features(home_team, away_team, match_date))
+    X_pred = pd.DataFrame([pred_row])[FEATURE_COLS]
 
     try:
         lambda_home = float(model_home.predict(X_pred)[0])
@@ -1596,16 +1780,32 @@ with open('x_post.txt', 'w', encoding='utf-8') as f:
     f.write(x_post_text_latest + '\n')
 print("📝 X投稿用の文面『x_post.txt』を自動生成しました。")
 
-# --- 9. 開催初日朝7時台の自動検知 ＆ LINE ＆ Discord ＆ X 自動配信 ---
+# --- 9. 開催初日朝6時台の自動検知 ＆ LINE ＆ Discord ＆ X 自動配信 ---
 is_delivery_window = first_match_date <= today_jst <= last_match_date
 unsent_line = [p for p in round_predictions if p['match_key'] not in state['notified_matches']]
 unsent_discord = [p for p in round_predictions if p['match_key'] not in state['discord_notified_matches']]
 unsent_x = [p for p in round_predictions if p['match_key'] not in state['x_notified_matches']]
 
-# 9A. LINE公式アカウントへの配信
+# 9A. LINE公式アカウントへの配信（ifブロック・msg1/msg2組み立てを復元）
+if is_delivery_window and unsent_line:
+    unsent_rounds = sorted(list(set(p['round_num'] for p in unsent_line)))
+    unsent_title = "・".join([f"第{r}節" for r in unsent_rounds])
+    unsent_dates = [pd.to_datetime(p['date']) for p in unsent_line]
+    unsent_date_label = format_date_range(min(unsent_dates), max(unsent_dates))
+    print(f"🚀 {unsent_title}（LINE未配信 {len(unsent_line)}試合）の配信タイミングを検知しました！")
+
     line_sent_ok = False
     if LINE_CHANNEL_ACCESS_TOKEN:
-        # msg1_text / msg2_text の組み立てはそのまま
+        win_lines = [f"【J1 {unsent_title} 勝率予想】", f"開催：{unsent_date_label}", ""]
+        score_lines = [f"【J1 {unsent_title} スコア予想】", f"開催：{unsent_date_label}", ""]
+        for p in unsent_line:
+            win_lines.append(f"・{p['match']}\n  H {p['win_i']}% / D {p['draw_i']}% / A {p['lose_i']}%")
+            score_lines.append(f"・{p['match']}\n  {p['score_text']}")
+        win_lines.append("\n※H:ホーム勝 / D:引分 / A:アウェイ勝（合計100%）")
+        score_lines.append(f"\n{BRAND_TAGLINE}")
+        msg1_text = "\n".join(win_lines)
+        msg2_text = "\n".join(score_lines)
+
         try:
             line_res = requests.post(
                 "https://api.line.me/v2/bot/message/broadcast",
@@ -1646,7 +1846,8 @@ unsent_x = [p for p in round_predictions if p['match_key'] not in state['x_notif
             'top_prob': p['top_prob'],
             'top_score': p['top_score'],
         }
-
+else:
+    print(f"ℹ️ LINE配信は待機中です（{round_title_str} / 対象日: {first_match_date.strftime('%Y-%m-%d')} 〜 {last_match_date.strftime('%Y-%m-%d')}、または送信済み）。")
 # 9B. Discord Webhookへの自動通知（そのままXに貼れる投稿文 ＋ 表画像2枚）
 if not DISCORD_WEBHOOK_URL:
     print("ℹ️ DISCORD_WEBHOOK_URL 未設定のためDiscord通知はスキップしました。")
