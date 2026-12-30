@@ -996,7 +996,8 @@ def predict_match_full(home_team, away_team, match_date, elo_dict=None):
     }
     pred_row.update(compute_v72_pair_features(home_team, away_team, match_date))
     X_pred = pd.DataFrame([pred_row])[FEATURE_COLS]
-
+    X_pred['Home_cat'] = pd.Categorical(X_pred['Home_cat'], categories=df_train['Home_cat'].cat.categories)
+    X_pred['Away_cat'] = pd.Categorical(X_pred['Away_cat'], categories=df_train['Away_cat'].cat.categories)
     try:
         lambda_home = float(model_home.predict(X_pred)[0])
         lambda_away = float(model_away.predict(X_pred)[0])
