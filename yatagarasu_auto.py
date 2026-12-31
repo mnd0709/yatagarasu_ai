@@ -33,14 +33,16 @@ import matplotlib.font_manager as fm
 warnings.filterwarnings('ignore')
 
 print('=========================================================')
-print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v6.0)')
+print('🤖 【ヤタガラスAI】 完全自律型システム 起動 (v6.1)')
 print('=========================================================\n')
 
 # --- 0. 設定値・ブランドカラー・環境変数 ---
 JPN_URL = "https://football-data.co.uk/new/JPN.csv"
 LINE_INVITE_URL = "https://lin.ee/TxOkioS"
 SEASON_START_YEAR = 2026
-N_SIMULATIONS = 5000
+N_SIMULATIONS = 20000
+# 1節で5試合以下しか消化されていない節は通算・平均・レビュー集計から除外（6試合以上のみ対象）
+MIN_MATCHES_FOR_ROUND_ACC = 6
 
 # ブランド設定
 BRAND_HANDLE = "@yatagarasu__ai"
@@ -956,6 +958,7 @@ def compute_score_and_outcome_probs(lambda_home, lambda_away, mp=None):
             lose_p += score_probs[k]
 
     return win_p, draw_p, lose_p, score_probs, probs_arr
+    _fallback_warned = set()
 
 def predict_match_full(home_team, away_team, match_date, elo_dict=None):
     use_elo = elo_dict if elo_dict is not None else apply_elo_regression(elo_ratings, latest_date, match_date, ELO_REVERT_KEEP)
@@ -998,12 +1001,21 @@ def predict_match_full(home_team, away_team, match_date, elo_dict=None):
     X_pred = pd.DataFrame([pred_row])[FEATURE_COLS]
     X_pred['Home_cat'] = pd.Categorical(X_pred['Home_cat'], categories=df_train['Home_cat'].cat.categories)
     X_pred['Away_cat'] = pd.Categorical(X_pred['Away_cat'], categories=df_train['Away_cat'].cat.categories)
+    if X_pred['Home_cat'].isna().any() or X_pred['Away_cat'].isna().any():
+        u_key = f"unk_cat:{home_team}:{away_team}"
+        if u_key not in _fallback_warned:
+            _fallback_warned.add(u_key)
+            print(f"⚠️ 学習データ未登録クラブを検知（カテゴリNaNで予測継続）: {home_team} vs {away_team}")
     try:
         lambda_home = float(model_home.predict(X_pred)[0])
         lambda_away = float(model_away.predict(X_pred)[0])
-    except Exception:
+    except Exception as e:
+        f_key = f"pred_err:{home_team}:{away_team}"
+        if f_key not in _fallback_warned:
+            _fallback_warned.add(f_key)
+            print(f"⚠️ 予測フォールバック発動 ({home_team} vs {away_team}): {type(e).__name__}: {e}")
         lambda_home, lambda_away = 1.35, 1.15
-
+        
     # ELO二重カウント制御（model_params.json で 0.0 にすれば完全オフ）
     elo_edge_w = float(MODEL_PARAMS["elo_edge_weight"])
     if elo_edge_w != 0.0:
@@ -1096,6 +1108,7 @@ reviewed_rounds_set = set(int(x) for x in state['reviewed_rounds'])
 line_reviewed_rounds_set = set(int(x) for x in state['line_reviewed_rounds'])
 
 round_eval_stats = {}
+round_eval_items = {}
 round_match_records = {}
 saved_round_counts = {}
 saved_round_last_date = {}
@@ -1131,11 +1144,7 @@ for m_key, info in state['saved_matches'].items():
             round_eval_stats.setdefault(r_num, {'hits': 0, 'completed': 0})
             round_eval_stats[r_num]['hits'] += is_hit
             round_eval_stats[r_num]['completed'] += 1
-
-            conf_stats[conf_val]['hits'] += is_hit
-            conf_stats[conf_val]['completed'] += 1
-            total_hits += is_hit
-            total_completed += 1
+            round_eval_items.setdefault(r_num, []).append((conf_val, is_hit))
 
             top_prob_val = info.get('top_prob')
             if top_prob_val is None:
@@ -1159,6 +1168,23 @@ for m_key, info in state['saved_matches'].items():
                 'is_hit': bool(is_hit),
             })
 
+# 6試合以上完了した節のみを通算・自信度別集計の対象にする（5試合以下は除外）
+valid_acc_rounds = {
+    r for r, st in round_eval_stats.items()
+    if st['completed'] >= MIN_MATCHES_FOR_ROUND_ACC
+}
+excluded_acc_rounds = sorted(set(round_eval_stats.keys()) - valid_acc_rounds)
+if excluded_acc_rounds:
+    ex_detail = ", ".join([f"第{r}節({round_eval_stats[r]['completed']}試合)" for r in excluded_acc_rounds])
+    print(f"ℹ️ 通算正答率の対象外（{MIN_MATCHES_FOR_ROUND_ACC - 1}試合以下）: {ex_detail}")
+
+for r_num in sorted(valid_acc_rounds):
+    for conf_val, is_hit in round_eval_items.get(r_num, []):
+        conf_stats[conf_val]['hits'] += is_hit
+        conf_stats[conf_val]['completed'] += 1
+        total_hits += is_hit
+        total_completed += 1
+
 by_confidence = {}
 for k in ('S', 'A', 'B'):
     c_h = conf_stats[k]['hits']
@@ -1172,20 +1198,24 @@ total_accuracy_rate = round((total_hits / total_completed) * 100.0, 1) if total_
 
 pending_review_rounds = []
 for r_num, st in round_eval_stats.items():
+    if st['completed'] < MIN_MATCHES_FOR_ROUND_ACC:
+        continue
+
     total_in_round = len(df_sched_valid[df_sched_valid['Round_Num'] == r_num])
     saved_in_round = saved_round_counts.get(r_num, 0)
     base_total = saved_in_round if saved_in_round > 0 else total_in_round
 
-    if base_total > 0 and st['completed'] >= max(1, int(base_total * 0.8)):
+    if base_total > 0 and st['completed'] >= max(MIN_MATCHES_FOR_ROUND_ACC, int(base_total * 0.8)):
         rate = round((st['hits'] / st['completed']) * 100, 1)
         r_label = f"第{r_num}節"
         existing = df_acc[df_acc['節'] == r_label]
         existing_rate = pd.to_numeric(existing.iloc[0]['勝敗正答率(%)'], errors='coerce') if not existing.empty else np.nan
-        if existing.empty or pd.isna(existing_rate) or float(existing_rate) != rate:
+        existing_comp = pd.to_numeric(existing.iloc[0]['消化試合数'], errors='coerce') if (not existing.empty and '消化試合数' in existing.columns) else np.nan
+        if existing.empty or pd.isna(existing_rate) or float(existing_rate) != rate or pd.isna(existing_comp) or int(existing_comp) != st['completed']:
             df_acc = df_acc[df_acc['節'] != r_label].copy()
             new_acc = pd.DataFrame([{
                 '節番号': r_num, '節': r_label, '勝敗正答率(%)': rate,
-                '記録日': today_jst.strftime('%Y-%m-%d')
+                '記録日': today_jst.strftime('%Y-%m-%d'), '消化試合数': st['completed']
             }])
             df_acc = pd.concat([df_acc, new_acc], ignore_index=True)
             df_acc['節番号'] = pd.to_numeric(df_acc['節番号'], errors='coerce')
@@ -1196,9 +1226,25 @@ for r_num, st in round_eval_stats.items():
 
         last_dt = saved_round_last_date.get(r_num, today_jst)
         is_all_done = (st['completed'] >= base_total)
-        is_settled = (st['completed'] >= max(1, int(base_total * 0.8)) and (today_jst - last_dt).days >= 3)
+        is_settled = (st['completed'] >= max(MIN_MATCHES_FOR_ROUND_ACC, int(base_total * 0.8)) and (today_jst - last_dt).days >= 3)
         if is_all_done or is_settled:
             pending_review_rounds.append(r_num)
+
+def _is_valid_acc_row(row):
+    rn_v = pd.to_numeric(row.get('節番号'), errors='coerce')
+    if pd.isna(rn_v):
+        return False
+    rn = int(rn_v)
+    if rn in round_eval_stats:
+        return round_eval_stats[rn]['completed'] >= MIN_MATCHES_FOR_ROUND_ACC
+    comp_v = pd.to_numeric(row.get('消化試合数'), errors='coerce')
+    if pd.notna(comp_v):
+        return int(comp_v) >= MIN_MATCHES_FOR_ROUND_ACC
+    if rn in saved_round_counts:
+        return saved_round_counts[rn] >= MIN_MATCHES_FOR_ROUND_ACC
+    return True
+
+df_acc_valid = df_acc[df_acc.apply(_is_valid_acc_row, axis=1)].copy().reset_index(drop=True) if not df_acc.empty else df_acc.copy()
 
 # --- 6B. レビュー画像生成 ＆ 試合終了後の予想結果レビュー自動通知 ---
 def generate_review_image(r_num, round_rate, recent5_avg, total_acc, conf_summary, records, out_path='review_result.png'):
